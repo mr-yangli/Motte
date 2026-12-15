@@ -51,6 +51,58 @@ public sealed class MotteReleaseConsistencyTests
         }
     }
 
+    [Fact]
+    public void OnlyTheSampleAndTheAnalyzerStayOutOfThePublishedSet()
+    {
+        // 1.0.0 shipped 27 packages from 29 projects, and the two that did not ship are deliberate: the sample is
+        // a host, and the generator is an analyzer payload. If either flips to packable, the gallery gains a
+        // package nobody documented; if a third project goes unpublishable, the announced count rots silently.
+        var unshipped = PackableProjects().Where(static project => !project.IsPackable)
+            .Select(static project => project.Name)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal(new[] { "Motte.Generators", "Motte.Sample" }, unshipped);
+    }
+
+    [Fact]
+    public void APublishedPackageStillCarriesTheGenerator()
+    {
+        // Endpoint and mapping generation is compile-time, so a consumer that installs nothing but packages must
+        // still receive the analyzer. A ProjectReference to Motte.Generators does not flow on its own: the
+        // carrying project has to pack the dll into analyzers/dotnet/cs, which is what the release gate reads.
+        var carriers = PackableProjects()
+            .Where(static project => project.IsPackable
+                && project.ReferencesGenerators
+                && project.Text.Contains("analyzers/dotnet/cs", StringComparison.Ordinal))
+            .Select(static project => project.Name)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.False(carriers.Length == 0, "No packable project packs Motte.Generators into analyzers/dotnet/cs;"
+            + " every consumer would silently stop generating endpoints (verified by MOTTEAPI001 in a scratch app).");
+        Assert.Contains("Motte.AspNetCore", carriers);
+    }
+
+    private sealed record SrcProject(string Name, bool IsPackable, bool ReferencesGenerators, string Text);
+
+    private static IReadOnlyList<SrcProject> PackableProjects()
+    {
+        var src = Path.Combine(RepoRoot.FullName, "src");
+        return Directory.GetFiles(src, "*.csproj", SearchOption.AllDirectories)
+            .Select(path =>
+            {
+                var text = File.ReadAllText(path);
+                return new SrcProject(
+                    Path.GetFileNameWithoutExtension(path),
+                    !text.Contains("<IsPackable>false", StringComparison.OrdinalIgnoreCase),
+                    text.Contains("Motte.Generators.csproj", StringComparison.Ordinal),
+                    text);
+            })
+            .OrderBy(static project => project.Name, StringComparer.Ordinal)
+            .ToArray();
+    }
+
     private static string PropsVersion() => PropsValue("Version");
 
     private static string PropsValue(string name)

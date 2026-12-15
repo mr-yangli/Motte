@@ -18,7 +18,7 @@
 
 ## 1.0.0
 
-首发，2026-12-08 上架 nuget.org（二十七颗 `Motte.*`，颗数以 `src/*/*.csproj` 中可打包者为准；`Motte.Generators` 计入，`Motte.Sample` 与测试册不计）。目标框架 net11.0，`LangVersion=preview` 且默认开 `runtime-async=on`。
+首发，2026-12-08 上架 nuget.org（二十七颗 `Motte.*`，颗数 = `src/*/*.csproj` 减去 `Motte.Sample` 与 `Motte.Generators`，测试册也不打包：`Motte.Generators` 不单独成包，它作为 analyzer 打进 `Motte.AspNetCore` 与 `Motte.ObjectMapping.Mapperly` 的 `analyzers/dotnet/cs/`）。目标框架 net11.0，`LangVersion=preview` 且默认开 `runtime-async=on`。
 
 - **模块系统**：`[DependsOn]` 依赖图 + 循环检测、`AddMotteApplication<TRoot>` 按阶段执行（`PreConfigureServices` / `ConfigureServices` / `PostConfigureServices` / 应用初始化与关闭三段异步钩子）。注册只有一条路径——约定扫描（集合契约 `[MotteCollectionContract]`、`I`+实现名精确匹配、`MotteDbContext` 派生自注册），先写的显式注册始终优先，歧义在组合期抛而不是等运行期赌顺序；扫描结果作为 `MotteConventionReport` 供启动诊断。
 - **持久层（`Motte.QuickSql`）**：scoped ORM 装配、按会话的 `MotteDbContext`、强制租户过滤与写侧租户守卫、软删改写、审计列落写、变更集交给 `IMotteEntityChangeSink`。`MotteDbMigrator.RunAsync` = 结构同步 → 版本化 SQL 脚本 → 数据种子，一次一个贡献者一个 scope/工作单元，中断后从失败处续跑。

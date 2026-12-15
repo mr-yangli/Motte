@@ -26,7 +26,7 @@ dotnet add package Motte.Caching.QuickRedis # 缓存 provider：由宿主选择
 dotnet add package QuickSql.Providers.PostgreSql  # 数据库驱动由应用侧自装
 ```
 
-包名与命名空间同名，都是一个词：装 `Motte.Identity`，写 `using Motte.Identity;`。首发 **1.0.0 已于 2026-12-08 上架**（二十七颗 `Motte.*`，发包口径与实测教训见 [`docs/architecture.md` §4.2](docs/architecture.md)）。
+包名与命名空间同名，都是一个词：装 `Motte.Identity`，写 `using Motte.Identity;`。唯一的例外是 `Motte.Core`——它的类型在 `Motte.Modularity` / `Motte.Options` / `Motte.Results` / `Motte.Conventions` / `Motte.Id` 下（§4.1 把"内核不拆包、按能力命名空间"定为约定）。首发 **1.0.0 已于 2026-12-08 上架**（二十七颗 `Motte.*`，发包口径与实测教训见 [`docs/architecture.md` §4.2](docs/architecture.md)）。
 名字改过一次是不得已——nuget.org 把 `Atrium.*` 整批 ID 预留了（页面 404、搜索无同名包，推送仍得 409
 “The package ID is reserved”），而”查得到空位”在画廊上并不等于”允许你用”，只能推一颗才知道。更早的 `Spark.*`
 同样因为被占用而放弃。所以现在的口径是：一个词，包名 = 命名空间 = 仓库名。
@@ -92,7 +92,7 @@ app.Run();
 | `Motte.EventBus.[Abstractions|Local]` | 领域事件与工作单元相位绑定 |
 | `Motte.Idempotency[.QuickSql]` | `Idempotency-Key` 存储契约与同事务提交的 QuickSql 实现 |
 | `Motte.AspNetCore[.Crypto|.Scalar]` | 统一 envelope、全局异常处理、幂等/载荷保护中间件、OpenAPI 与 Scalar |
-| `Motte.Generators` | 编译期动态 API endpoint 生成、每模块数据库上下文 |
+| `Motte.Generators` | 编译期动态 API endpoint 生成、每模块数据库上下文。**不单独安装**：它作为 analyzer 随 `Motte.AspNetCore` 与 `Motte.ObjectMapping.Mapperly` 进来 |
 | `Motte.Validation` / `Motte.ObjectMapping[.Mapperly]` | DataAnnotations 与自定义校验器；显式映射契约与源生成映射 |
 
 ## 已知的边界

@@ -17,7 +17,7 @@ Shop.Orders/
   Migrations/2026_12_08__add_orders.sql   # 需要脚本时（嵌入资源）
 ```
 
-`Shop.Orders.csproj` 引 `Motte.AspNetCore`（含 HttpApi 侧）、`Motte.QuickSql`（持久层），并把 `Motte.Generators` 作为 **analyzer** 引用（`OutputItemType="Analyzer"`）——端点与映射是编译期生成的，不是运行时反射。
+`Shop.Orders.csproj` 引 `Motte.AspNetCore`（含 HttpApi 侧）与 `Motte.QuickSql`（持久层）就够了——端点与映射是编译期生成的，不是运行时反射，而生成器就装在 `Motte.AspNetCore` 这颗包的 `analyzers/dotnet/cs/` 里，装包即生效，**不要**再写 `dotnet add package Motte.Generators`：那颗 ID 从没上架，只会得到 NU1101。只有本仓内部的工程（还有想额外带上一代生成器的宿主）才用 `<ProjectReference Include="..\Motte.Generators\Motte.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />`，因为工程引用不会像包那样自动带 analyzer。签名不合规矩时生成器给的是编译错误（`MOTTEAPI001`/`003`），不是静默少一条路由。
 
 ### 1. 模块类
 

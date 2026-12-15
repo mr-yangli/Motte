@@ -239,7 +239,7 @@ framework/
 - 保留独立的 `Motte.Security` 公共安全模块；它定义 `ICurrentUser` 等跨身份、认证和授权使用的安全抽象，不替代这些具体模块。
 - `Motte.Identity` 是框架自有的用户/角色/凭证模块，不是 ASP.NET Core Identity，也不依赖 `Microsoft.AspNetCore.Identity`。
 - 多租户分为无 Web/ORM 依赖的 `MultiTenancy.Abstractions` 与实现模块；HTTP 请求解析放在通用 `Motte.AspNetCore`，QuickSql 的租户过滤和连接路由由 `Motte.QuickSql` 接入，不另拆仅供单一 Host 使用的 provider 包。
-- `Motte.Generators` 是构建期 analyzer，不是运行时模块；各项目只启用自己用到的生成器功能。
+- `Motte.Generators` 是构建期 analyzer，不是运行时模块，也不单独成包：它随需要它的包（`Motte.AspNetCore`、`Motte.ObjectMapping.Mapperly`）落到 `analyzers/dotnet/cs/`；各项目只启用自己用到的生成器功能。
 - provider 包仅在启用对应 provider 时引用；不要以 `Infrastructure` 或 `Common` 作为所有实现项目的兜底命名。
 
 这些是逻辑模块边界，不要求 v1 就发布二十多个 NuGet 包。可以先少量程序集承载多个模块，待依赖稳定后再按同一命名约定拆包。
@@ -302,7 +302,7 @@ BackgroundJobs.QuickSql -> BackgroundJobs.QuickJob + QuickSql
 
 ### 4.2 发布口径
 
-首发 **1.0.0 / 2026-12-08 / 27 颗**（`src/*/*.csproj` 里可打包的颗数，含 `Motte.Generators`；`Motte.Sample` 与测试册不打包）。以下五条是这次发布实际踩出来的，不是设想：
+首发 **1.0.0 / 2026-12-08 / 27 颗**（`src/*/*.csproj` 里可打包的颗数 = 29 颗工程减去 `Motte.Sample` 与 `Motte.Generators`，测试册也不打包）。`Motte.Generators` 自己**不成包**——它是 `IsPackable=false` 的 analyzer 载荷，由 `Motte.AspNetCore` 与 `Motte.ObjectMapping.Mapperly` 用 `IncludeMotteGeneratorsInPackage` 打进各自的 `analyzers/dotnet/cs/`，所以装下这两颗之一就拿到生成器，画廊上查不到第 28 颗 `Motte.Generators`。以下五条是这次发布实际踩出来的，不是设想：
 
 - **版本只写在 `Directory.Build.props` 的 `<Version>`**，各 csproj 只写 `PackageId` 与 `Description`；本仓**不打 git tag**（与 QuickSql 仓不同）。发布说明走 `<PackageReleaseNotes>`，它引用 `$(Version)` 所以抄不动，真正会漏的是"发新版却忘了加 CHANGELOG 小节"——`MotteReleaseConsistencyTests` 钉住 props 版本 == `CHANGELOG.md` 顶部小节 == 说明引用版本属性，并且禁止任何 csproj 自带 `<Version>`。
 - **先提交、再打包**：nuspec 的 `<repository commit>` 取工作树状态，先 pack 后 commit 会让包自述一个不含该改动的 commit。打包门禁是 `dotnet build Motte.slnx -c Release --no-incremental` 零警零错 + 离线测试全绿。
