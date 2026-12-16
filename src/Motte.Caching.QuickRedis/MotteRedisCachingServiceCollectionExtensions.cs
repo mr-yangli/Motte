@@ -40,6 +40,10 @@ public static class MotteRedisCachingServiceCollectionExtensions
         services.Replace(ServiceDescriptor.Singleton<IMotteCache>(provider => new QuickRedisMotteCache(
             client(provider),
             provider.GetRequiredService<IOptions<MotteRedisCachingOptions>>())));
+
+        // The readiness probe joins exactly where the dependency is created: a host that references this
+        // package without configuring Redis must not end up with a probe it cannot construct.
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<Motte.Health.IMotteDependencyProbe, MotteRedisProbe>());
         return services;
     }
 }

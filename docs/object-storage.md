@@ -30,7 +30,7 @@
 
 | 断言 | 量具 | 读数 |
 |---|---|---|
-| 大文件流式，不整份进内存 | 本地 provider 写 8 MiB 随机流，测 `GC.GetAllocatedBytesForCurrentThread` 前后差 | 分配 < 256 KiB（缓冲区大小写死在选项里，默认 81920） |
+| 大文件流式，不整份进内存 | 喂超过容器上限的按需生成流，读**源流被消费到的位置** | 拒绝时只读了 ≤ ceiling + BufferSize 字节；库里不留对象。**不用 `GC.GetAllocatedBytesForCurrentThread`**：`await` 续延可能落到别的线程池线程，那前后差量的不是同一张账（实测在纯缓冲路径上报出过 11 MB） |
 | 路径穿越被拒 | key/文件名注入 `..`、`%2e%2e`、绝对路径、盘符 | 每种都返回 `Blob.InvalidKey`，磁盘上无任何新文件 |
 | 跨租户读/删/签发全拿不到 | A 租户写、B 租户四件操作 | 全部按"不存在"处理；B 的删除不影响 A 的对象 |
 | 越界的预签名时长启动即拒 | `Motte:BlobStoring:MaxSignedUrlLifetime` 写成 7 天 | 启动抛，指名哪个键越界（`ValidateOnStart`） |
@@ -49,7 +49,7 @@
 
 | 断言 | 读数 |
 |---|---|
-| 流式而非整份进内存 | 容器上限 4 MiB，喂 8 MiB 的按需流：`Blob.TooLarge`，测得该次调用分配 **< 1 MiB**（超限时才拒也算拒绝路径，但没物化流） |
+| 流式而非整份进内存 | 容器上限 4 MiB，喂 8 MiB 的按需流：`Blob.TooLarge`，源流只被读了 ≤ ceiling + BufferSize 字节（断言 `payload.Position`），库里无对象、表里 0 行 |
 | 路径穿越 | 五种恶意显示名（`../../etc/passwd`、`C:\...`、绝对路径、`....`、纯空格）全部 `Blob.InvalidKey`；直接给 provider 递 `../../escape` 同样被拒（provider 二次核 root 前缀） |
 | 跨租户 | 另一租户 find/open/delete/share 四种问法都回 `Blob.NotFound`，原租户仍可读；**同租户不同主体**也一样（授权走贡献者，不靠过滤器） |
 | 预签名上限 | 支持签名的 provider 在 3 天请求时回 `Blob.Unsupported`，10 分钟放行；本地 provider 从不签（没有可信签发方） |
@@ -68,6 +68,27 @@
 ## 待确认
 
 1. MinIO 活靶：给我一台可用 endpoint + bucket + 一对 access key（写成 `motte-test.minio.local.txt`，已在 `.gitignore` 口径内），还是这轮先只落本地 provider？
-2. 包数：这一族先落 2 颗（`Motte.BlobStoring` + `.QuickSql`）还是 3 颗（含 `.Minio`）？发布说明与 §4.2 的颗数门要一起动。
-3. 默认授权：只放行"创建者本人"够不够，还是要框架默认放行"同租户任意成员"、由业务收紧？
-4. 元数据表是否随 `Motte:Retention` 加一种可删数据（默认不删，与审计同口径）。
+2. 默认授权：只放行"创建者本人"够不够，还是要框架默认放行"同租户任意成员"、由业务收紧？
+3. 元数据表是否随 `Motte:Retention` 加一种可删数据（默认不删，与审计同口径）。
+4. 外层工作单元回滚时字节怎么收（见下条审查记录第 6 项）。
+
+## 审查记录（2026-12-16，审的是本轮自己的产出）
+
+两路并行审（新包产品码一路、可观测性一路），逐条自己复核后才动手。全部已修，除注明：
+
+| # | 症状 | 触发 | 修法 | 证据 |
+|---|---|---|---|---|
+| 1 | `LocalRoot` 带尾分隔符时**每个操作都报 `Blob.InvalidKey`**，谎称路径逃逸 | 配置文件写 `"C:/blobs/"`，极常见；测试用的 root 恰好没尾分隔符所以全绿 | 边界比较前 `TrimEnd` 两种分隔符 | 新用例 `LocalRootWithTrailingSeparator_StillStoresAndReads`；改回去后当场红 |
+| 2 | 超限或 IO 中途失败留下**无人可名的孤儿文件**（GUID 段从没入库，谁也删不掉） | 每次攻击性超限上传净增 ≤ ceiling 字节磁盘占用 | provider 写循环套 catch：先关句柄再删半成品；`OperationCanceledException` 也算 | 新用例断言拒绝后 root 为空；去掉 `TryDelete` 后 `Assert.Empty` 报"Collection was not empty" |
+| 3 | 元数据库不可达被改写成 `Blob.NotFound` | DB 抖动时调用方可能据此清理自己的业务引用 | 只有 store 自己说 `NotFound` 才折叠，其余原样上报 | 新用例 `StoreBeingUnreachable_IsNotReportedAsMissing`；改回折叠后红 |
+| 4 | `Capabilities` 永远返回**默认 provider** 的，容器点名别的 provider 也说错 | 默认 local + 容器走可签名 provider 时，调用方以为不能签发 | 改成 `CapabilitiesFor(container)`（未发布，直接换签名）；签发前还查 provider 能力位 | 新用例 `Capabilities_AnswerForTheContainerAskedAbout`；改回硬编码默认后红 |
+| 5 | `MotteBlobStoringOptions` 上的 `[Range]/[Required]` **一条都不生效** | 框架的 `context.Bind` 不跑 `ValidateDataAnnotations`（全仓 grep 无一处） | 删掉装饰性特性，规则集中到 `MotteBlobStoringValidator`（`IValidateOptions`）并 `ValidateOnStart`；报错能指到具体键 | 新用例 `ImpossibleBufferSizes_StopTheHostInsteadOfTheRequest`；摘掉注册后红 |
+| 6 | 外层工作单元回滚时字节成孤儿 | 行 insert 挂进环境事务、请求后段失败 | **未修**：需要 UoW 补偿参与者那套机制，先记为待确认第 4 项 | 无 |
+| 7 | `Stat` 能力位是空承诺（枚举里有，接口上没有任何对应方法），本地 provider 却举着 | 调用方按能力分支时拿到无法兑现的旗标 | 删掉该枚举位，本地 provider 报 `None` | — |
+| 8 | `File.Exists` 与 open 之间文件被删 → 报 `ProviderUnavailable` | 竞态窗口极窄，但违反"缺失答 NotFound" | 单独 catch `FileNotFoundException` → `NotFound` | UNVERIFIED（竞态无法稳定复现，只按代码路径确认） |
+| 9 | Windows 保留名（`CON`/`NUL.txt`/`COM1`）能进 leaf | 本机新版 Windows 已放宽，老部署上会变成一个永久性错误配上"暂不可达"的码 | 清洗时拒保留设备名 | UNVERIFIED（本机复现不了老行为，属防御性收紧） |
+| 10 | 调用方的源流到底谁关，契约没写 | 传 FileStream/请求体的调用方按"框架收下了"就会漏关句柄 | 文档定死：**调用方保留所有权**，框架不关（`MotteBlobWriteRequest` 与接口注释都写了） | — |
+
+审查还确认了三件我当时不确定、但**查过没问题**的事：扫描按 `ServiceType+ImplementationType` 去重，所以模块里的 `TryAdd*` 不会让 provider 变成两份；Scoped 的 `MotteBlobStorage` 注入 Singleton provider 合法且必要；写侧 `TenantId` 由 AOP 盖章、读侧由强制过滤器兜，跨租户与非创建者两条路各自都能测红（它们是独立的闸，不是一个开关的两种表现）。
+
+同轮在可观测性那路审出并已修的，记在 [todo.md](./todo.md) 与本文件同级：探针从"引用包就登记"改为"依赖存在才登记"（否则引用 QuickRedis 而未配连接串的宿主，`/health/ready` 是 500 而不是 503）、ready 端点对探针列表本身建不起来兜成 503、每颗探针 5 秒预算、迁移耗时直方图补失败样本、跨租户重入计 `rejected`、幂等计数器把没查库就拒的三条也计上、以及指标文档写的取值集合与代码实际发的不一致。

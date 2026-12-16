@@ -24,7 +24,7 @@ public sealed class LocalMotteBlobProvider(IOptions<MotteBlobStoringOptions> opt
     public string Name => MotteBlobStoringOptions.LocalProviderName;
 
     /// <inheritdoc />
-    public MotteBlobCapabilities Capabilities => MotteBlobCapabilities.Stat;
+    public MotteBlobCapabilities Capabilities => MotteBlobCapabilities.None;
 
     /// <inheritdoc />
     public async ValueTask<MotteResult<MotteBlobStored>> WriteAsync(
@@ -42,11 +42,23 @@ public sealed class LocalMotteBlobProvider(IOptions<MotteBlobStoringOptions> opt
             await using var target = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous);
             var buffer = new byte[options.Value.BufferSize];
             long written = 0;
-            int read;
-            while ((read = await source.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken).ConfigureAwait(false)) > 0)
+            try
             {
-                await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-                written += read;
+                int read;
+                while ((read = await source.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken).ConfigureAwait(false)) > 0)
+                {
+                    await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+                    written += read;
+                }
+            }
+            catch (Exception exception) when (exception is IOException or OperationCanceledException
+                || exception is MotteBlobSizeExceededException)
+            {
+                // A half-written object has no metadata row, so nothing can ever name or delete it. Removing it
+                // here is the only accounting this provider has.
+                target.Dispose();
+                                TryDelete(path);
+                throw;
             }
 
             return MotteResult<MotteBlobStored>.Success(new MotteBlobStored(written, null));
@@ -74,6 +86,12 @@ public sealed class LocalMotteBlobProvider(IOptions<MotteBlobStoringOptions> opt
             Stream opened = new FileStream(
                 path, FileMode.Open, FileAccess.Read, FileShare.Read, options.Value.BufferSize, FileOptions.Asynchronous);
             return ValueTask.FromResult(MotteResult<Stream>.Success(opened));
+        }
+        catch (FileNotFoundException)
+        {
+            // The check above and this open are not one atomic step. A vanished object answers like an absent
+            // one, which is what the rest of this family promises.
+            return ValueTask.FromResult(MotteBlobResults.NotFound<Stream>());
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -119,8 +137,27 @@ public sealed class LocalMotteBlobProvider(IOptions<MotteBlobStoringOptions> opt
             return null;
         }
 
+        // A configured root almost always carries a trailing separator, and GetFullPath keeps it. Comparing
+        // against root + separator would then never match and every operation would report a path escape.
+        var boundary = Path.GetFullPath(root)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
         var full = Path.GetFullPath(Path.Combine(root, key.Replace('/', Path.DirectorySeparatorChar)));
-        var boundary = Path.GetFullPath(root) + Path.DirectorySeparatorChar;
         return full.StartsWith(boundary, StringComparison.OrdinalIgnoreCase) ? full : null;
+    }
+
+    static void TryDelete(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (IOException)
+        {
+            // Nothing left to report: the original failure is the one the caller needs.
+        }
     }
 }

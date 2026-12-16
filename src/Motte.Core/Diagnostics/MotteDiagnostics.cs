@@ -62,13 +62,16 @@ public static class MotteDiagnostics
         "motte.tenant.resolution",
         description: "Request tenant resolutions; a spike in rejected means callers are sending keys the store does not know.");
 
-    /// <summary>Cross-tenant scopes entered, tagged <c>outcome=completed|failed</c>. The retention round sweeps through this API, so a non-zero baseline is normal.</summary>
+    /// <summary>Cross-tenant scopes entered, tagged <c>outcome=completed|failed|rejected</c> (rejected is the re-entry guard refusing a nested scope).</summary>
     public static Counter<long> CrossTenantScopes { get; } = Meter.CreateCounter<long>(
         "motte.cross_tenant.scope",
-        description: "Uses of the one API that suspends tenant isolation. Retention sweeps are expected; anything else should be traceable to a host that asked for it.");
+        description: "Uses of the one API that suspends tenant isolation. The retention round sweeps through it once per "
+            + "target database, so the expected baseline scales with tenant count; the caller's purpose text is "
+            + "deliberately not a tag because it is free-form and would carry unbounded cardinality into the metric backend.");
 
-    /// <summary>Idempotent requests, tagged <c>outcome=executed|replayed|rejected|in_progress</c>.</summary>
+    /// <summary>Idempotency decisions, tagged <c>outcome=acquired|replayed|in_progress|conflict|missing_key|too_large|store_unavailable</c>.</summary>
     public static Counter<long> IdempotencyDecisions { get; } = Meter.CreateCounter<long>(
         "motte.idempotency.decision",
-        description: "How idempotency-keyed requests ended: first run, replay of a stored response, rejection, or a live attempt held.");
+        description: "How a request holding an idempotency key ended: first run, replay of a stored response, a live "
+            + "attempt being held, a key reused on a different request, or a refusal before the store was consulted.");
 }

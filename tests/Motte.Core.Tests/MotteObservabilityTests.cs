@@ -31,6 +31,7 @@ namespace Motte.Core.Tests;
 /// instruments are static and xUnit runs classes in parallel, so a total would count another class's work and
 /// fail for reasons unrelated to the code under test.
 /// </remarks>
+[Collection("Framework instruments")]
 public sealed class MotteObservabilityTests : IAsyncLifetime
 {
     readonly List<(WebApplication Application, string Database)> _hosts = [];
@@ -301,4 +302,12 @@ public sealed class MotteObservabilityTests : IAsyncLifetime
         public IReadOnlyList<MotteSqlMigration> GetMigrations() => [.. scripts.Select(script =>
             new MotteSqlMigration(script.Version, script.Name, script.Sql, MotteSqlMigration.ComputeChecksum(script.Sql)))];
     }
+
+    /// <summary>
+    /// The instruments are static, so a measurement this book's listener saw may have been published by another
+    /// class running at the same instant. Serialising this collection is what makes ">0" mean "this test caused
+    /// it" instead of "somebody's migration ran while we were listening".
+    /// </summary>
+    [CollectionDefinition("Framework instruments", DisableParallelization = true)]
+    public sealed class FrameworkInstrumentsCollection;
 }

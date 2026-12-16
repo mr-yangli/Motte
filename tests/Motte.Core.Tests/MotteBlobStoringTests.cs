@@ -1,9 +1,17 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using QuickSql;
 using QuickSql.Schema;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Motte.AspNetCore.Health;
 using Motte.BlobStoring;
 using Motte.BlobStoring.QuickSql;
 using Motte.Data;
+using Motte.Health;
+using Microsoft.AspNetCore.Builder;
 using Motte.Modularity;
 using Motte.MultiTenancy;
 using Motte.QuickSql;
@@ -80,8 +88,6 @@ public sealed class MotteBlobStoringTests : IAsyncLifetime, IDisposable
     static string Why<T>(MotteResult<T> result) where T : notnull
         => result.IsFailure ? result.Error.Message : string.Empty;
 
-    IMotteBlobStorage Storage => Scope().ServiceProvider.GetRequiredService<IMotteBlobStorage>();
-
     IServiceScope Scope() => _provider.CreateScope();
 
     static MotteBlobWriteRequest Write(string name, byte[] payload)
@@ -116,24 +122,30 @@ public sealed class MotteBlobStoringTests : IAsyncLifetime, IDisposable
     }
 
     [Fact]
-    public async Task LargeStream_StaysStreamingInsteadOfBuffering()
+    public async Task LargeStream_RefusesWithoutMaterialisingThePayload()
     {
-        // 8 MiB of on-demand bytes: an implementation that copies the payload into a memory stream first would
-        // allocate roughly the object size here, while a streaming one pays its buffers only.
+        // 8 MiB of on-demand bytes against a 4 MiB container. What has to be proven is that the refusal happened
+        // while streaming: the source must not have been drained (which a buffering implementation would do),
+        // no file may appear, and no row may be written.
+        //
+        // GC.GetAllocatedBytesForCurrentThread is deliberately NOT the measurement here. An await continuation
+        // can resume on another pool thread, whose counter is unrelated to the one sampled before the call, so
+        // that reading drifts by megabytes of other people's work — it reported 11 MB on a path that touches
+        // 81920-byte buffers. Position consumed is thread-independent and says the same thing precisely.
+        var ceiling = 4L * 1024 * 1024;
         var payload = new RepeatStream(8L * 1024 * 1024);
-        var before = GC.GetAllocatedBytesForCurrentThread();
 
         using var scope = Scope();
         var storage = scope.ServiceProvider.GetRequiredService<IMotteBlobStorage>();
         var saved = await storage.SaveAsync("docs", new MotteBlobWriteRequest(payload, "big.bin"), TestContext.Current.CancellationToken);
 
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-
-        // The ceiling is the container's 4 MiB, so the honest outcome is a refusal — and the point of the
-        // measurement is that refusing did not require materialising the stream.
         Assert.True(saved.IsFailure);
         Assert.Equal(MotteBlobErrorCodes.TooLarge, saved.Error.Code);
-        Assert.True(allocated < 1L * 1024 * 1024, $"the over-ceiling write allocated {allocated} bytes while refusing");
+        Assert.True(
+            payload.Position <= ceiling + 81920,
+            $"the refusal read {payload.Position} bytes of an 8 MiB stream against a {ceiling} byte ceiling");
+        Assert.Equal(0, await RowsAsync());
+        Assert.Empty(Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories));
     }
 
     [Theory]
@@ -220,6 +232,149 @@ public sealed class MotteBlobStoringTests : IAsyncLifetime, IDisposable
         Assert.True(saved.IsFailure);
         Assert.Equal(MotteBlobErrorCodes.Drift, saved.Error.Code);
         Assert.Equal(0, await RowsAsync());
+    }
+
+    [Fact]
+    public async Task LocalRootWithTrailingSeparator_StillStoresAndReads()
+    {
+        // A configured root nearly always ends with a separator, and the containment check compares against
+        // root + separator. Without trimming, every operation reports a path escape on a correct configuration.
+        var services = new ServiceCollection();
+        services.AddSingleton(TimeProvider.System);
+        services.AddLogging();
+        services.AddMotteApplication<BlobHostModule>();
+        services.AddScoped<ICurrentUser>(_ => new TestCurrentUser(id: "u1"));
+        services.AddMotteQuickSqlOrm(DbKind.Sqlite, $"Data Source={_database}", schema =>
+        {
+            schema.SchemaSync = SchemaSyncPolicy.Execute;
+            schema.ForceSchemaSync = true;
+        });
+        services.Configure<MotteBlobStoringOptions>(options =>
+        {
+            options.LocalRoot = _root + Path.DirectorySeparatorChar;
+            options.Containers.Add(new MotteBlobContainerOptions { Name = "docs" });
+        });
+
+        await using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var storage = scope.ServiceProvider.GetRequiredService<IMotteBlobStorage>();
+
+        var saved = await storage.SaveAsync("docs", Write("tail.txt", new byte[] { 1, 2, 3 }), TestContext.Current.CancellationToken);
+        Assert.True(saved.IsSuccess, Why(saved));
+        var opened = await storage.OpenAsync(saved.Value.Id, TestContext.Current.CancellationToken);
+        Assert.True(opened.IsSuccess, Why(opened));
+        await using (opened.Value)
+        {
+            Assert.Equal(3, opened.Value.Metadata.Length);
+        }
+    }
+
+    [Fact]
+    public async Task StoreBeingUnreachable_IsNotReportedAsMissing()
+    {
+        // Folded "not found" is required for absent and forbidden objects. A store that could not be reached is
+        // a different fact, and a caller that is told "missing" may act on it by dropping its own references.
+        var services = new ServiceCollection();
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<IMotteBlobMetadataStore>(new UnreachableStore());
+        services.AddSingleton<IMotteBlobProvider, LocalMotteBlobProvider>();
+        services.AddSingleton<IMotteBlobGrantEvaluator, MotteCreatorGrantEvaluator>();
+        services.AddScoped<IMotteBlobStorage, MotteBlobStorage>();
+        services.AddSingleton<ICurrentUser>(new TestCurrentUser(id: "u1"));
+        services.Configure<MotteBlobStoringOptions>(options =>
+        {
+            options.LocalRoot = _root;
+            options.Containers.Add(new MotteBlobContainerOptions { Name = "docs" });
+        });
+
+        await using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var storage = scope.ServiceProvider.GetRequiredService<IMotteBlobStorage>();
+
+        var found = await storage.FindAsync("anything", TestContext.Current.CancellationToken);
+        Assert.True(found.IsFailure);
+        Assert.Equal(MotteBlobErrorCodes.ProviderUnavailable, found.Error.Code);
+    }
+
+    [Fact]
+    public async Task Capabilities_AnswerForTheContainerAskedAbout()
+    {
+        using var scope = Scope();
+        var storage = scope.ServiceProvider.GetRequiredService<IMotteBlobStorage>();
+
+        Assert.False(storage.CapabilitiesFor("docs").HasFlag(MotteBlobCapabilities.SignedReadUrls));
+        Assert.True(storage.CapabilitiesFor("signed").HasFlag(MotteBlobCapabilities.SignedReadUrls));
+    }
+
+    [Fact]
+    public void ImpossibleBufferSizes_StopTheHostInsteadOfTheRequest()
+    {
+        // Configured through the module, because that is the path a deployment takes: the rules live in the
+        // module's own validation, and the test must not have to reach into internals to prove they run.
+        var configuration = new Microsoft.Extensions.Configuration.ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["Motte:BlobStoring:BufferSize"] = "10" }).Build();
+
+        var services = new ServiceCollection();
+        services.AddSingleton(TimeProvider.System);
+        services.AddMotteApplication<BlobRulesOnlyModule>(configuration);
+
+        using var provider = services.BuildServiceProvider();
+        var failure = Assert.Throws<Microsoft.Extensions.Options.OptionsValidationException>(
+            () => provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<MotteBlobStoringOptions>>().Value);
+
+        Assert.Contains("BufferSize", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ProbeThatCannotBeConstructed_LeavesReadinessRedAndTheEndpointAlive()
+    {
+        // A host that references a provider package without configuring it has an unready dependency. That must
+        // answer 503, not an exception escaping the endpoint while the probe list is being built.
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Logging.ClearProviders();
+        builder.Services.AddSingleton<IMotteDependencyProbe>(static _ => new BrokenCtorProbe());
+        var app = builder.Build();
+        app.UseRouting();
+        app.MapMotteHealthEndpoints();
+        await app.StartAsync(TestContext.Current.CancellationToken);
+
+        try
+        {
+            var address = app.Services.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>()
+                .Features.Get<Microsoft.AspNetCore.Hosting.Server.Features.IServerAddressesFeature>()!.Addresses.Single();
+            using var client = new HttpClient { BaseAddress = new Uri(address) };
+            var ready = await client.GetAsync("/health/ready", TestContext.Current.CancellationToken);
+            Assert.Equal(StatusCodes.Status503ServiceUnavailable, (int)ready.StatusCode);
+        }
+        finally
+        {
+            await app.StopAsync(TestContext.Current.CancellationToken);
+            await app.DisposeAsync();
+        }
+    }
+
+    /// <summary>A probe whose dependency is missing, which is what blows up during resolution rather than during a check.</summary>
+    sealed class BrokenCtorProbe : IMotteDependencyProbe
+    {
+        public BrokenCtorProbe() => throw new InvalidOperationException("the provider was never configured");
+
+        public string Name => "broken-ctor";
+
+        public ValueTask<MotteResult> CheckAsync(CancellationToken cancellationToken) => ValueTask.FromResult(MotteResult.Success());
+    }
+
+    /// <summary>A metadata store that cannot be reached.</summary>
+    sealed class UnreachableStore : IMotteBlobMetadataStore
+    {
+        public ValueTask<MotteResult<MotteBlobMetadata>> AddAsync(MotteBlobMetadata metadata, CancellationToken cancellationToken)
+            => ValueTask.FromResult(MotteBlobResults.Unavailable<MotteBlobMetadata>("down"));
+
+        public ValueTask<MotteResult<MotteBlobMetadata>> FindAsync(string id, CancellationToken cancellationToken)
+            => ValueTask.FromResult(MotteBlobResults.Unavailable<MotteBlobMetadata>("down"));
+
+        public ValueTask<MotteResult<bool>> RemoveAsync(string id, CancellationToken cancellationToken)
+            => ValueTask.FromResult(MotteBlobResults.Unavailable<bool>("down"));
     }
 
     [Fact]
@@ -352,7 +507,7 @@ public sealed class MotteBlobStoringTests : IAsyncLifetime, IDisposable
     {
         public string Name => "signer";
 
-        public MotteBlobCapabilities Capabilities => MotteBlobCapabilities.SignedReadUrls | MotteBlobCapabilities.Stat;
+        public MotteBlobCapabilities Capabilities => MotteBlobCapabilities.SignedReadUrls;
 
         public ValueTask<MotteResult<MotteBlobStored>> WriteAsync(string container, string key, Stream source, long length, CancellationToken cancellationToken)
         {
@@ -434,3 +589,7 @@ public sealed class MotteBlobStoringTests : IAsyncLifetime, IDisposable
     typeof(MotteSecurityModule),
     typeof(MotteUowModule))]
 sealed class BlobHostModule : MotteModule;
+
+/// <summary>The rules under test, without a database behind them.</summary>
+[DependsOn(typeof(MotteBlobStoringModule))]
+sealed class BlobRulesOnlyModule : MotteModule;

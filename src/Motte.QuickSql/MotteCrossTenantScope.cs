@@ -34,6 +34,9 @@ public sealed class MotteCrossTenantScope(
         ArgumentNullException.ThrowIfNull(action);
         if (MotteCrossTenantAccess.IsActive)
         {
+            // A nested cross-tenant request is the signal an operator most wants to see, so the refusal is
+            // counted rather than only thrown.
+            MotteDiagnostics.CrossTenantScopes.Add(1, new KeyValuePair<string, object?>("outcome", "rejected"));
             throw new InvalidOperationException("A cross-tenant scope is already active in this flow.");
         }
 

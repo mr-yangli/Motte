@@ -70,12 +70,20 @@ public sealed class MotteSqlMigrationRunner(
                     continue;
                 }
 
+                var started = timeProvider.GetUtcNow();
                 try
                 {
                     await ApplyAsync(contributor.Name, migration, cancellationToken).ConfigureAwait(false);
+                    MotteDiagnostics.SqlMigrationDuration.Record(
+                        Math.Max(0, (timeProvider.GetUtcNow() - started).TotalMilliseconds));
+                    MotteDiagnostics.SqlMigrations.Add(1, new KeyValuePair<string, object?>("outcome", "applied"));
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
+                    // A script that stalled for ten minutes and then failed is exactly the shape a duration
+                    // histogram exists to show, so the sample is recorded on this path too.
+                    MotteDiagnostics.SqlMigrationDuration.Record(
+                        Math.Max(0, (timeProvider.GetUtcNow() - started).TotalMilliseconds));
                     MotteDiagnostics.SqlMigrations.Add(
                         1, new KeyValuePair<string, object?>("outcome", "failed"));
 
@@ -124,8 +132,6 @@ public sealed class MotteSqlMigrationRunner(
         transaction.Commit();
 
         var elapsed = (timeProvider.GetUtcNow() - started).TotalMilliseconds;
-        MotteDiagnostics.SqlMigrations.Add(1, new KeyValuePair<string, object?>("outcome", "applied"));
-        MotteDiagnostics.SqlMigrationDuration.Record(elapsed);
 
         logger?.LogInformation(
             "Applied SQL migration {Contributor}:{Version} ({Name}) in {Duration} ms.",

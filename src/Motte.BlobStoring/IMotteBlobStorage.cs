@@ -18,8 +18,11 @@ namespace Motte.BlobStoring;
 /// </remarks>
 public interface IMotteBlobStorage
 {
-    /// <summary>What the currently selected provider can do, so a caller can choose proxy versus signed access.</summary>
-    MotteBlobCapabilities Capabilities { get; }
+    /// <summary>
+    /// What the provider serving <paramref name="container"/> can actually do, so a caller can choose signed
+    /// access versus proxying. Asked per container because one host runs more than one provider.
+    /// </summary>
+    MotteBlobCapabilities CapabilitiesFor(string container);
 
     /// <summary>Stores a new object and its metadata row.</summary>
     ValueTask<MotteResult<MotteBlobMetadata>> SaveAsync(string container, MotteBlobWriteRequest write, CancellationToken cancellationToken = default);

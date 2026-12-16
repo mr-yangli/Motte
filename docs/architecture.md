@@ -1068,15 +1068,15 @@ QuickSql 已有实体源生成器与 AOT-safe 注册入口，但其文档给出�
 |---|---|---|---|
 | `motte.unit_of_work.completed` | Counter(long) | `outcome=committed\|aborted` | `MotteQuickSqlUnitOfWork.Complete`（aborted 含显式回滚与未提交即释放） |
 | `motte.sql_migration.applied` | Counter(long) | `outcome=applied\|failed` | `MotteSqlMigrationRunner` |
-| `motte.sql_migration.duration` | Histogram(double, ms) | — | 同上，提交后计时 |
+| `motte.sql_migration.duration` | Histogram(double, ms) | — | 同上，**成功与失败都记**（脚本卡十分钟再失败正是要看见的形状） |
 | `motte.retention.removed` | Counter(long) | `participant` | `MotteRetentionRunner` |
 | `motte.tenant.resolution` | Counter(long) | `outcome=resolved\|anonymous\|rejected` | `MotteTenantResolutionMiddleware` |
-| `motte.cross_tenant.scope` | Counter(long) | `outcome=completed\|failed` | `MotteCrossTenantScope`（保留轮自己也走这颗 API） |
-| `motte.idempotency.decision` | Counter(long) | `outcome=acquired\|replayed\|in_progress\|conflict` | `MotteIdempotencyMiddleware` |
+| `motte.cross_tenant.scope` | Counter(long) | `outcome=completed\|failed\|rejected` | `MotteCrossTenantScope`（`rejected` 是重入拒绝；保留轮按目标库逐个走这颗 API，所以基线随租户数走） |
+| `motte.idempotency.decision` | Counter(long) | `outcome=acquired\|replayed\|in_progress\|conflict\|missing_key\|too_large\|store_unavailable` | `MotteIdempotencyMiddleware`，含没查库就拒的那三条 |
 
 标签一律低基数（§12.1）：**不放租户 id、用户 id、路由模板、相关性 id**——那些进日志 scope 与 Activity，基数炸了只是多花钱，进指标后端则会打挂它。
 
-健康探针走框架自己的 `Motte.Health.IMotteDependencyProbe`（`[MotteCollectionContract(Scoped)]`，靠约定扫描收集）：`Motte.QuickSql` 自动贡献 `quicksql` 探针（一次 `SELECT 1`），`Motte.Caching.QuickRedis` 贡献 `cache` 探针（一次键存在读）。宿主调 `MapMotteHealthEndpoints()` 得到 `/health/live`（只看进程，依赖抖动不该让编排器杀容器）与 `/health/ready`（跑所有探针，有失败即 503）。**响应只说状态与失败的探针名**：探针自己的文本常含主机与端口，写进日志而不是写给调用方。两个端点带 `MotteHealthEndpointMarker` 元数据，审计中间件据此跳过——否则一次 503 轮询就是一条审计行。
+健康探针走框架自己的 `Motte.Health.IMotteDependencyProbe`：`Motte.QuickSql` 的 `quicksql` 探针由 `AddMotteQuickSqlOrm` 注册，`Motte.Caching.QuickRedis` 的 `cache` 探针由 `AddMotteRedisCache` 注册——**两颗都标了 `[MotteRegisterServices(Ignore = true)]`，不进约定扫描**。这不是保守：扫描按程序集闭包收，只要引用了包就登记探针，而"引用了 provider 包却没配连接串"的宿主会在**构造探针列表**时就炸，ready 端点变 500；探针在依赖真正存在的那一刻注册，才是"可选 provider 不该无条件阻断 readiness"。宿主调 `MapMotteHealthEndpoints()` 得到 `/health/live`（只看进程，依赖抖动不该让编排器杀容器）与 `/health/ready`（跑所有探针，有失败即 503；探针列表本身建不起来也算 503 而不是 500，每颗探针另有 **5 秒**预算，卡死不拖垮轮询）。**响应只说状态与失败的探针名**：探针自己的文本常含主机与端口，写进日志而不是写给调用方。两个端点带 `MotteHealthEndpointMarker` 元数据，审计中间件据此跳过——否则一次 503 轮询就是一条审计行。
 
 **仍未落地**：`Motte.AspNetCore.Serilog`（本节旧稿把它写成"可选集成"，实际从没建过这颗包，日志后端一律由宿主的 `Microsoft.Extensions.Logging` 配置决定）；队列深度、DLQ、Outbox 积压、job 延迟、QuickSql 慢查询这些指标属于 Phase 5 的能力，随各自的模块一起加，不在这里空头承诺。
 

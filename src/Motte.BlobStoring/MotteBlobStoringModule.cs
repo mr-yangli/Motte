@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 using Motte.Modularity;
 using Motte.Security;
 using Motte.Uow;
@@ -24,23 +25,9 @@ public sealed class MotteBlobStoringModule : MotteModule
         context.Services.TryAddSingleton<IMotteBlobProvider, LocalMotteBlobProvider>();
         context.Services.TryAddScoped<IMotteBlobStorage, MotteBlobStorage>();
         context.Services.TryAddEnumerable(ServiceDescriptor.Scoped<IMotteBlobGrantEvaluator, MotteCreatorGrantEvaluator>());
+        context.Services.TryAddSingleton<IValidateOptions<MotteBlobStoringOptions>>(new MotteBlobStoringValidator());
 
         context.Bind<MotteBlobStoringOptions>(MotteBlobStoringOptions.SectionName)
-            .Validate(
-                static options =>
-                {
-                    foreach (var container in options.Containers)
-                    {
-                        if (!MotteBlobKey.IsSafeContainer(container.Name))
-                        {
-                            return false;
-                        }
-                    }
-
-                    return options.DefaultProvider != MotteBlobStoringOptions.LocalProviderName
-                        || !string.IsNullOrWhiteSpace(options.LocalRoot);
-                },
-                "Motte:BlobStoring needs safe container names, and a LocalRoot while the local provider is the default.")
             .ValidateOnStart();
     }
 }

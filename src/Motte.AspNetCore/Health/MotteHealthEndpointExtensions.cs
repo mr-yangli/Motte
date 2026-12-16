@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
@@ -29,6 +30,9 @@ public static class MotteHealthEndpointExtensions
     /// <summary>Path that reports whether this instance may take traffic.</summary>
     public const string ReadyPath = "/health/ready";
 
+    /// <summary>How long one probe may take before readiness counts it as failing. A load balancer poll must not be able to hang.</summary>
+    public static readonly TimeSpan ProbeBudget = TimeSpan.FromSeconds(5);
+
     /// <summary>Maps <see cref="LivePath"/> and <see cref="ReadyPath"/> on the host.</summary>
     public static IEndpointRouteBuilder MapMotteHealthEndpoints(this IEndpointRouteBuilder endpoints)
     {
@@ -40,16 +44,35 @@ public static class MotteHealthEndpointExtensions
 
         endpoints.MapGet(ReadyPath, async (
                 HttpContext context,
-                IEnumerable<IMotteDependencyProbe> probes,
+                IServiceProvider services,
                 ILoggerFactory loggerFactory) =>
             {
                 var logger = loggerFactory.CreateLogger("Motte.Health");
                 List<string> failing = [];
+
+                IMotteDependencyProbe[] probes;
+                try
+                {
+                    // Constructing the probe list is itself a dependency check: a host that references a
+                    // provider package without configuring it has a dependency that is not ready, and that must
+                    // read as 503 rather than as an unhandled exception inside the endpoint.
+                    probes = [.. services.GetServices<IMotteDependencyProbe>()];
+                }
+                catch (Exception exception)
+                {
+                    logger.LogError(exception, "The readiness probes could not be constructed.");
+                    await WriteAsync(context, new MotteHealthReport("NotReady", ["probes"]), StatusCodes.Status503ServiceUnavailable)
+                        .ConfigureAwait(false);
+                    return;
+                }
+
                 foreach (var probe in probes)
                 {
+                    using var budget = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+                    budget.CancelAfter(ProbeBudget);
                     try
                     {
-                        var outcome = await probe.CheckAsync(context.RequestAborted).ConfigureAwait(false);
+                        var outcome = await probe.CheckAsync(budget.Token).ConfigureAwait(false);
                         if (outcome.IsFailure)
                         {
                             failing.Add(probe.Name);
@@ -60,7 +83,13 @@ public static class MotteHealthEndpointExtensions
                                 outcome.Error.Message);
                         }
                     }
-                    catch (Exception exception) when (exception is not OperationCanceledException)
+                    catch (OperationCanceledException) when (!context.RequestAborted.IsCancellationRequested)
+                    {
+                        failing.Add(probe.Name);
+                        logger.LogWarning(
+                            "Readiness probe {Probe} did not answer within {Budget}.", probe.Name, ProbeBudget);
+                    }
+                    catch (Exception exception)
                     {
                         failing.Add(probe.Name);
                         logger.LogError(exception, "Readiness probe {Probe} threw.", probe.Name);

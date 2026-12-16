@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using QuickSql;
 using Motte.MultiTenancy;
 
@@ -27,6 +28,7 @@ public static class MotteQuickSqlServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
 
+        AddDatabaseProbe(services);
         return services.AddQuickSqlOrm(
             kind,
             provider => ResolveConnectionString(provider, connectionString),
@@ -45,11 +47,19 @@ public static class MotteQuickSqlServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(hostConnectionStringFactory);
 
+        AddDatabaseProbe(services);
         return services.AddQuickSqlOrm(
             kind,
             provider => ResolveConnectionString(provider, hostConnectionStringFactory),
             builder => Configure(builder, configure));
     }
+
+    /// <summary>
+    /// Contributes the readiness probe for this database. Scoped because the probe needs the scoped session, and
+    /// additive because a host may register the ORM twice (shared plus per-tenant).
+    /// </summary>
+    static void AddDatabaseProbe(IServiceCollection services) => services.TryAddEnumerable(
+        ServiceDescriptor.Scoped<Motte.Health.IMotteDependencyProbe, Health.MotteQuickSqlProbe>());
 
     static void Configure(QuickSqlOrmBuilder builder, Action<QuickSqlOrmBuilder>? configure)
     {

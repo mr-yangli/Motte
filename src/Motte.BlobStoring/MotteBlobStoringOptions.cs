@@ -6,9 +6,9 @@ namespace Motte.BlobStoring;
 /// Object-storage settings, read from <c>Motte:BlobStoring</c>.
 /// </summary>
 /// <remarks>
-/// Every bound value carries <c>ValidateOnStart</c> consequences: a size cap of zero, a negative buffer or an
-/// absurd signed-URL lifetime is a deployment mistake that should stop the host, not surface as a request that
-/// quietly stores nothing.
+/// The bounds are enforced by <see cref="MotteBlobStoringModule"/> rather than by data-annotation attributes:
+/// the framework's option binding does not run <c>ValidateDataAnnotations</c>, and an attribute that nothing
+/// reads is a second, decorative copy of a rule that already exists in code.
 /// </remarks>
 public sealed class MotteBlobStoringOptions
 {
@@ -16,7 +16,6 @@ public sealed class MotteBlobStoringOptions
     public const string SectionName = "Motte:BlobStoring";
 
     /// <summary>Provider name used by containers that do not select one.</summary>
-    [Required]
     public string DefaultProvider { get; set; } = LocalProviderName;
 
     /// <summary>Name of the built-in filesystem provider, which is the only provider that needs no server.</summary>
@@ -26,19 +25,25 @@ public sealed class MotteBlobStoringOptions
     public string? LocalRoot { get; set; }
 
     /// <summary>Ceiling for one object, before any per-container tightening.</summary>
-    [Range(1L, long.MaxValue)]
     public long MaxBytes { get; set; } = 64L * 1024 * 1024;
 
     /// <summary>Copy buffer between stream and provider. The write path never holds more than this plus the provider's own buffer.</summary>
-    [Range(1024, 16 * 1024 * 1024)]
     public int BufferSize { get; set; } = 81920;
 
     /// <summary>Longest read URL the framework will mint. Anything above 7 days belongs in an application rule, not a query string.</summary>
-    [Range(typeof(long), "1", "6048000000000")]
     public long MaxSignedUrlLifetimeTicks { get; set; } = TimeSpan.FromHours(1).Ticks;
 
     /// <summary>Containers the application may name. An unlisted container is refused rather than created on demand.</summary>
     public List<MotteBlobContainerOptions> Containers { get; } = [];
+
+    /// <summary>Smallest copy buffer worth configuring, below which a large upload is pure syscall overhead.</summary>
+    public const int MinBufferSize = 1024;
+
+    /// <summary>Largest copy buffer worth configuring, which is also the most the write path holds per stream.</summary>
+    public const int MaxBufferSize = 16 * 1024 * 1024;
+
+    /// <summary>Longest read-URL lifetime the framework will accept, whatever a host configures.</summary>
+    public static readonly TimeSpan SignedUrlLifetimeCeiling = TimeSpan.FromDays(7);
 
     /// <summary>Resolves a container by name, or <see langword="null"/> when it was never declared.</summary>
     public MotteBlobContainerOptions? FindContainer(string container)

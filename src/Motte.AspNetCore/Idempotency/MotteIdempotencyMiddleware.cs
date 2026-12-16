@@ -52,6 +52,7 @@ public sealed class MotteIdempotencyMiddleware(
 
         if (!TryGetIdempotencyKey(context, out var idempotencyKey))
         {
+            Count("missing_key");
             await WriteErrorAsync(
                 context,
                 StatusCodes.Status400BadRequest,
@@ -70,6 +71,7 @@ public sealed class MotteIdempotencyMiddleware(
         }
         catch (RequestBodyTooLargeException)
         {
+            Count("too_large");
             await WriteErrorAsync(
                 context,
                 StatusCodes.Status413PayloadTooLarge,
@@ -122,6 +124,7 @@ public sealed class MotteIdempotencyMiddleware(
             }
             catch (MotteIdempotencyStoreUnavailableException exception)
             {
+                Count("store_unavailable");
                 logger.LogError(
                     exception,
                     "The idempotency store is unavailable. TraceId: {TraceId}",
@@ -130,21 +133,18 @@ public sealed class MotteIdempotencyMiddleware(
                 return;
             }
 
-            MotteDiagnostics.IdempotencyDecisions.Add(
-                1,
-                new KeyValuePair<string, object?>(
-                    "outcome",
-                    acquisition.Status switch
-                    {
-                        MotteIdempotencyAcquisitionStatus.Replay => "replayed",
-                        MotteIdempotencyAcquisitionStatus.InProgress => "in_progress",
-                        MotteIdempotencyAcquisitionStatus.Conflict => "conflict",
-                        _ => "acquired",
-                    }));
+            Count(acquisition.Status switch
+            {
+                MotteIdempotencyAcquisitionStatus.Replay => "replayed",
+                MotteIdempotencyAcquisitionStatus.InProgress => "in_progress",
+                MotteIdempotencyAcquisitionStatus.Conflict => "conflict",
+                _ => "acquired",
+            });
 
             switch (acquisition.Status)
             {
-                case MotteIdempotencyAcquisitionStatus.Replay:                    if (acquisition.Response is null)
+                case MotteIdempotencyAcquisitionStatus.Replay:
+                    if (acquisition.Response is null)
                     {
                         throw new InvalidOperationException(
                             "The idempotency store returned a replay outcome without a response.");
@@ -481,6 +481,14 @@ public sealed class MotteIdempotencyMiddleware(
         responseBuffer.Position = 0;
         await responseBuffer.CopyToAsync(originalBody, context.RequestAborted).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// Records one decision under a fixed, low-cardinality outcome value. Every refusal this middleware makes
+    /// belongs here, including the ones that answer before the store is consulted: a dashboard that only shows
+    /// keyless requests would otherwise read a missing header as a healthy pipeline.
+    /// </summary>
+    static void Count(string outcome) => MotteDiagnostics.IdempotencyDecisions.Add(
+        1, new KeyValuePair<string, object?>("outcome", outcome));
 
     private async Task ReplayAsync(HttpContext context, MotteIdempotencyResponse storedResponse)
     {

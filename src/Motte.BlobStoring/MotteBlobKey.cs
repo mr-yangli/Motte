@@ -111,8 +111,39 @@ public static class MotteBlobKey
         }
 
         var leaf = builder.ToString().Trim('.', '_');
-        return leaf.Length == 0 || leaf.Contains("..", StringComparison.Ordinal) ? null : leaf;
+        if (leaf.Length == 0 || leaf.Contains("..", StringComparison.Ordinal) || IsReservedLeaf(leaf))
+        {
+            return null;
+        }
+
+        return leaf;
     }
+
+    /// <summary>
+    /// Names a Windows host treats as a device rather than a file. Modern Windows has relaxed this, so the rule
+    /// is kept for the deployments that have not, where the failure would otherwise surface as an I/O error with
+    /// a misleading code.
+    /// </summary>
+    static bool IsReservedLeaf(string leaf)
+    {
+        var stem = leaf.Split('.', 2)[0];
+        if (stem.Length is not (3 or 4) || stem[0] is not ('C' or 'L' or 'A' or 'N' or 'P' or 'c' or 'l' or 'a' or 'n' or 'p'))
+        {
+            return false;
+        }
+
+        return stem.Equals("CON", StringComparison.OrdinalIgnoreCase)
+            || stem.Equals("PRN", StringComparison.OrdinalIgnoreCase)
+            || stem.Equals("AUX", StringComparison.OrdinalIgnoreCase)
+            || stem.Equals("NUL", StringComparison.OrdinalIgnoreCase)
+            || IsNumberedDevice(stem, "COM")
+            || IsNumberedDevice(stem, "LPT");
+    }
+
+    static bool IsNumberedDevice(string stem, string prefix)
+        => stem.Length == prefix.Length + 1
+            && stem.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            && stem[^1] is >= '0' and <= '9';
 
     /// <summary>Hex SHA-256 over a stream, computed while the caller streams it.</summary>
     public static async Task<string> Sha256HexAsync(Stream stream, byte[] buffer, CancellationToken cancellationToken)

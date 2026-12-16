@@ -1,4 +1,5 @@
 using QuickSql;
+using Motte.Conventions;
 using Motte.Health;
 using Motte.Results;
 
@@ -8,9 +9,17 @@ namespace Motte.QuickSql.Health;
 /// One round trip on the application's own session, so readiness says this host can actually reach its database.
 /// </summary>
 /// <remarks>
+/// <para>
 /// Deliberately a trivial statement rather than a schema or version read: a probe runs on every load-balancer
 /// poll, and §12.3 forbids expensive work there.
+/// </para>
+/// <para>
+/// Discovery is switched off because the module graph pulls this assembly in even for hosts that configure no
+/// database, and a probe whose <see cref="QuickSqlOrm"/> cannot be constructed turns readiness into an
+/// exception. <c>AddMotteQuickSqlOrm</c> registers it at the point the dependency exists.
+/// </para>
 /// </remarks>
+[MotteRegisterServices(Ignore = true)]
 public sealed class MotteQuickSqlProbe(QuickSqlOrm orm) : IMotteDependencyProbe
 {
     /// <inheritdoc />
