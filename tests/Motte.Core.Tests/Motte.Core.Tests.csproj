@@ -42,6 +42,8 @@
     <ProjectReference Include="..\..\src\Motte.Authorization\Motte.Authorization.csproj" />
     <ProjectReference Include="..\..\src\Motte.Identity\Motte.Identity.csproj" />
     <ProjectReference Include="..\..\src\Motte.Authentication.Jwt\Motte.Authentication.Jwt.csproj" />
+    <ProjectReference Include="..\..\src\Motte.BlobStoring\Motte.BlobStoring.csproj" />
+    <ProjectReference Include="..\..\src\Motte.BlobStoring.QuickSql\Motte.BlobStoring.QuickSql.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- One embedded SQL history, so the migration runner is tested against the real packaging path. -->

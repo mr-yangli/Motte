@@ -8,6 +8,8 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Motte.Core/Motte.Core.csproj" />
+    <Project Path="src/Motte.BlobStoring/Motte.BlobStoring.csproj" />
+    <Project Path="src/Motte.BlobStoring.QuickSql/Motte.BlobStoring.QuickSql.csproj" />
     <Project Path="src/Motte.Data/Motte.Data.csproj" />
     <Project Path="src/Motte.Uow/Motte.Uow.csproj" />
     <Project Path="src/Motte.Security/Motte.Security.csproj" />

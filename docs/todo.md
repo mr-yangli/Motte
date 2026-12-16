@@ -87,8 +87,9 @@
 - [ ] 接入 QuickJob Host、执行 scope 和 QuickSql 持久化适配。
 - [ ] 实现 SignalR 认证、授权及租户/用户 group 隔离。
 - [ ] 实现短信抽象和阿里云 provider，覆盖回执、幂等和有界重试。
-- [ ] 实现对象存储抽象、MinIO、阿里云 OSS 和本地开发 provider。
-- [ ] 验证私有桶授权、临时访问、流式大文件和 provider 故障恢复。
+- [x] 对象存储契约与本地 provider 落地（2026-12-16，计划与读数见 [object-storage.md](./object-storage.md)）：`Motte.BlobStoring`（`IMotteBlobStorage` / `IMotteBlobProvider` / `IMotteBlobMetadataStore` / `IMotteBlobGrantEvaluator` + 本地 provider + 能力声明）与 `Motte.BlobStoring.QuickSql`（`MotteBlob` 表，`ITenantEntity` 走强制过滤与写闸）。硬约定：**key 由服务端生成**（容器 + 年/月 + GUID + 清洗过的显示名），调用方递不进路径；授权按元数据行裁决，缺失与无权同答 `Blob.NotFound`；默认 evaluator 只放行创建者，全员弃权即拒；写字节先于写行，行数与实读不符报 `Blob.Drift` 并回删。13 条用例钉住，两条门禁按"改坏看红"验过。
+- [ ] MinIO provider：`Minio 7.0.0` 在本地缓存里，`PutObject`/`GetObject`/`StatObject`/两种 `Presigned*` 已按发布件的 `Minio.xml` 核存在，但**能力位要真跑过才写**；缺 228 上那台 minio 的桶名与一对 access key（写进 `motte-test.minio.local.txt` 即可，别贴聊天）。要验的是私有桶默认、临时访问、分段边界、endpoint 挂掉时的行为。
+- [ ] 阿里云 OSS provider 与短信、SignalR 同属"没靶不写"的一类：需要可写 bucket + AK/SK，SDK 版本按 §15 定稿。
 
 ## Phase 6 — 性能、兼容性与发布
 

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Motte.BlobStoring.QuickSql</PackageId>
+    <Description>QuickSql backed object metadata store for Motte.BlobStoring.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Motte.BlobStoring\Motte.BlobStoring.csproj" />
+    <ProjectReference Include="..\Motte.QuickSql\Motte.QuickSql.csproj" />
+    <PackageReference Include="QuickSql.Core" Version="11.0.0" />
+  </ItemGroup>
+</Project>

@@ -193,8 +193,8 @@ framework/
     Motte.BackgroundJobs.QuickSql
     Motte.AuditLogging
     Motte.Settings
-    Motte.BlobStoring
-    Motte.BlobStoring.QuickSql
+    Motte.BlobStoring              # 已落地；本地 provider 在这颗里（原计划的 Motte.BlobStoring.FileSystem 不单独成包，见 §11.3 注）
+    Motte.BlobStoring.QuickSql     # 已落地（元数据表）
     Motte.Sms
     Motte.AspNetCore
     Motte.AspNetCore.HttpApi.Abstractions
@@ -206,9 +206,9 @@ framework/
     Motte.AspNetCore.Crypto
     Motte.AspNetCore.SignalR
     Motte.EventBus.RabbitMq
-    Motte.BlobStoring.Minio
-    Motte.BlobStoring.Aliyun
-    Motte.BlobStoring.FileSystem     # 仅开发/测试
+    Motte.BlobStoring.Minio        # 未落地：缺活靶凭据，见 docs/object-storage.md
+    Motte.BlobStoring.Aliyun       # 未落地：无靶
+    Motte.BlobStoring.FileSystem   # 取消：本地 provider 已并入 Motte.BlobStoring
     Motte.Sms.Aliyun
     Motte.Sample                # 离线 quick-start，不是要发布的框架包
   tests/
@@ -981,6 +981,7 @@ URL 的查询串在写库前逐值过脱敏器（`?refreshToken=…` 变 `?refre
 - 大对象采用流式读写、取消令牌和大小限制；不将整个文件无界缓存在内存。
 - 需要直传/下载时只签发短 TTL 的预签名 URL/临时授权；签名前已完成对象授权检查，不把桶改为公开桶。若 provider 无安全签名能力，使用框架授权代理下载。
 - 文件扫描、内容类型校验、加密和保留期作为可插拔策略，不宣称对象 key 本身是安全机制。
+- **落地口径（2026-12-16）**：契约、能力声明与**本地 provider** 同在 `Motte.BlobStoring`（原计划的 `Motte.BlobStoring.FileSystem` 不单独成包，一个只服务于离线开发的 provider 拆出去只会多一颗要维护的发布件），元数据在 `Motte.BlobStoring.QuickSql` 的 `MotteBlob` 表；MinIO 与 OSS 两颗 provider **未写**，缺可验的靶就不进能力清单。键生成、授权、预签名上限与实测门槛见 [object-storage.md](object-storage.md)。
 
 ### 11.4 短信通知
 

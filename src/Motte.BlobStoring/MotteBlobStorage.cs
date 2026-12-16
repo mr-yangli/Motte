@@ -1,0 +1,205 @@
+using Microsoft.Extensions.Options;
+using Motte.Results;
+using Motte.Security;
+
+namespace Motte.BlobStoring;
+
+/// <summary>
+/// The default <see cref="IMotteBlobStorage"/>: container resolution, key generation, provider choice,
+/// authorisation and the metadata row, in that order.
+/// </summary>
+/// <remarks>
+/// <para>
+/// Bytes go to the provider first, then the row. A provider failure therefore leaves nothing behind, and a row
+/// failure triggers a best-effort delete — an orphan nobody can name is still disk nobody accounted for.
+/// </para>
+/// <para>
+/// Authorisation is evaluated against the metadata row, never against the key, and an evaluator set that all
+/// abstain means refusal. Missing rows and rows the caller may not touch answer identically.
+/// </para>
+/// </remarks>
+public sealed class MotteBlobStorage(
+    IOptions<MotteBlobStoringOptions> options,
+    IEnumerable<IMotteBlobProvider> providers,
+    IMotteBlobMetadataStore metadata,
+    IEnumerable<IMotteBlobGrantEvaluator> evaluators,
+    ICurrentUser currentUser,
+    TimeProvider timeProvider) : IMotteBlobStorage
+{
+    /// <inheritdoc />
+    public MotteBlobCapabilities Capabilities => Select(options.Value.DefaultProvider).Capabilities;
+
+    IMotteBlobProvider Select(string name)
+    {
+        foreach (var provider in providers)
+        {
+            if (string.Equals(provider.Name, name, StringComparison.Ordinal))
+            {
+                return provider;
+            }
+        }
+
+        throw new InvalidOperationException($"No blob provider named '{name}' is registered.");
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<MotteResult<MotteBlobMetadata>> SaveAsync(
+        string container, MotteBlobWriteRequest write, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(write);
+        ArgumentNullException.ThrowIfNull(write.Stream);
+
+        var target = options.Value.FindContainer(container);
+        if (target is null)
+        {
+            return MotteBlobResults.Failure<MotteBlobMetadata>(
+                MotteBlobErrorCodes.UnknownContainer, $"Container '{container}' is not configured.");
+        }
+
+        var (key, error) = MotteBlobKey.Build(container, write.DisplayName, timeProvider.GetUtcNow());
+        if (key is null)
+        {
+            return MotteBlobResults.Failure<MotteBlobMetadata>(error!, "The object name could not be made safe to store.");
+        }
+
+        var ceiling = options.Value.ResolveMaxBytes(target);
+        if (write.DeclaredLength > ceiling)
+        {
+            return MotteBlobResults.Failure<MotteBlobMetadata>(
+                MotteBlobErrorCodes.TooLarge, "The object is larger than this container allows.");
+        }
+
+        var provider = Select(target.Provider ?? options.Value.DefaultProvider);
+        await using var payload = new MotteBlobDigestingStream(write.Stream, ceiling);
+
+        MotteResult<MotteBlobStored> stored;
+        try
+        {
+            stored = await provider.WriteAsync(container, key, payload, payload.BytesRead, cancellationToken).ConfigureAwait(false);
+        }
+        catch (MotteBlobSizeExceededException exception)
+        {
+            return MotteBlobResults.Failure<MotteBlobMetadata>(MotteBlobErrorCodes.TooLarge, exception.Message);
+        }
+
+        if (stored.IsFailure)
+        {
+            return MotteResult<MotteBlobMetadata>.Failure(stored.Error);
+        }
+
+        if (stored.Value.Length != payload.BytesRead)
+        {
+            await provider.DeleteAsync(container, key, CancellationToken.None).ConfigureAwait(false);
+            return MotteBlobResults.Failure<MotteBlobMetadata>(
+                MotteBlobErrorCodes.Drift, "The provider stored a different number of bytes than it was given.");
+        }
+
+        var record = new MotteBlobMetadata(
+            Guid.NewGuid().ToString("N"),
+            container,
+            key,
+            write.DisplayName,
+            payload.BytesRead,
+            write.ContentType,
+            payload.Sha256Hex,
+            provider.Name,
+            timeProvider.GetUtcNow().UtcDateTime,
+            currentUser.Id);
+
+        var added = await metadata.AddAsync(record, cancellationToken).ConfigureAwait(false);
+        if (added.IsFailure)
+        {
+            await provider.DeleteAsync(container, key, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        return added;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<MotteResult<MotteBlobMetadata>> FindAsync(string id, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        var found = await ReadAsync(id, MotteBlobAccess.Read, cancellationToken).ConfigureAwait(false);
+        return found is null
+            ? MotteBlobResults.NotFound<MotteBlobMetadata>()
+            : MotteResult<MotteBlobMetadata>.Success(found);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<MotteResult<MotteBlobContent>> OpenAsync(string id, CancellationToken cancellationToken = default)
+    {
+        var record = await ReadAsync(id, MotteBlobAccess.Read, cancellationToken).ConfigureAwait(false);
+        if (record is null)
+        {
+            return MotteBlobResults.NotFound<MotteBlobContent>();
+        }
+
+        var stream = await Select(record.Provider).OpenAsync(record.Container, record.Key, cancellationToken).ConfigureAwait(false);
+        return stream.IsFailure
+            ? MotteResult<MotteBlobContent>.Failure(stream.Error)
+            : MotteResult<MotteBlobContent>.Success(new MotteBlobContent(record, stream.Value));
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<MotteResult<bool>> DeleteAsync(string id, CancellationToken cancellationToken = default)
+    {
+        var record = await ReadAsync(id, MotteBlobAccess.Delete, cancellationToken).ConfigureAwait(false);
+        if (record is null)
+        {
+            return MotteBlobResults.NotFound<bool>();
+        }
+
+        var removed = await Select(record.Provider).DeleteAsync(record.Container, record.Key, cancellationToken).ConfigureAwait(false);
+        if (removed.IsFailure)
+        {
+            return removed;
+        }
+
+        var row = await metadata.RemoveAsync(id, cancellationToken).ConfigureAwait(false);
+        return row.IsFailure ? row : MotteResult<bool>.Success(true);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<MotteResult<string>> CreateReadAccessAsync(string id, TimeSpan lifetime, CancellationToken cancellationToken = default)
+    {
+        var record = await ReadAsync(id, MotteBlobAccess.Share, cancellationToken).ConfigureAwait(false);
+        if (record is null)
+        {
+            return MotteBlobResults.NotFound<string>();
+        }
+
+        var container = options.Value.FindContainer(record.Container);
+        var ceiling = container is null ? TimeSpan.Zero : options.Value.ResolveMaxSignedUrlLifetime(container);
+        if (ceiling <= TimeSpan.Zero || lifetime <= TimeSpan.Zero || lifetime > ceiling)
+        {
+            return MotteBlobResults.Failure<string>(
+                MotteBlobErrorCodes.Unsupported, "This host does not allow a time-limited read URL of that length.");
+        }
+
+        return await Select(record.Provider)
+            .CreateReadAccessAsync(record.Container, record.Key, lifetime, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The row when it exists and the evaluators allow this access, otherwise <see langword="null"/>.</summary>
+    async ValueTask<MotteBlobMetadata?> ReadAsync(string id, MotteBlobAccess access, CancellationToken cancellationToken)
+    {
+        var found = await metadata.FindAsync(id, cancellationToken).ConfigureAwait(false);
+        return found.IsFailure || !IsAllowed(access, found.Value) ? null : found.Value;
+    }
+
+    bool IsAllowed(MotteBlobAccess access, MotteBlobMetadata record)
+    {
+        foreach (var evaluator in evaluators)
+        {
+            switch (evaluator.Evaluate(access, record, currentUser.Id))
+            {
+                case MotteBlobGrant.Allow:
+                    return true;
+                case MotteBlobGrant.Deny:
+                    return false;
+            }
+        }
+
+        return false;
+    }
+}

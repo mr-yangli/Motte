@@ -93,6 +93,7 @@ app.Run();
 | `Motte.Idempotency[.QuickSql]` | `Idempotency-Key` 存储契约与同事务提交的 QuickSql 实现 |
 | `Motte.AspNetCore[.Crypto|.Scalar]` | 统一 envelope、全局异常处理、幂等/载荷保护中间件、OpenAPI 与 Scalar、`MapMotteHealthEndpoints()` 的 liveness/readiness |
 | `Motte.Generators` | 编译期动态 API endpoint 生成、每模块数据库上下文。**不单独安装**：它作为 analyzer 随 `Motte.AspNetCore` 与 `Motte.ObjectMapping.Mapperly` 进来 |
+| `Motte.BlobStoring[.QuickSql]` | 对象存储：服务端生成 key、按元数据行裁决授权、provider 能力声明；本地 provider 离线可用，MinIO / OSS 待活靶（[object-storage.md](docs/object-storage.md)） |
 | `Motte.Validation` / `Motte.ObjectMapping[.Mapperly]` | DataAnnotations 与自定义校验器；显式映射契约与源生成映射 |
 
 ## 已知的边界
@@ -107,6 +108,7 @@ app.Run();
 - 管线由 `UseMottePipeline()` 一行组合，含转发头与相关性两步。转发头默认不开且必须点名代理——不点名就等于全信，限流与匿名幂等分区会被调用方自选（§6.2.1）。
 - 可观测性只到框架侧：`Motte` 这颗 `Meter`/`ActivitySource` 有七个仪器（§12.3 的表），指标标签一律低基数——租户、用户、路由、相关性 id 进日志与 Activity，不进指标。队列深度、job 延迟、慢查询这些要等 Phase 5 的对应模块；`Motte.AspNetCore.Serilog` 从没建过，日志后端由宿主的 `Microsoft.Extensions.Logging` 决定。
 - 健康端点：`/health/live` 只看进程，`/health/ready` 跑注册进来的 `IMotteDependencyProbe`；响应只说状态与失败的探针名，原因写在日志，两个端点都不进审计。
+- 对象存储这一族只到"契约 + 本地 provider + 元数据落库"：默认授权只放行创建者本人（要放宽由业务贡献 `IMotteBlobGrantEvaluator`），跨租户与非创建者一律 `Blob.NotFound` 而不是"存在但禁止"。MinIO 与阿里云 OSS 的 provider **没写也没测**——本地靶上有 minio 容器但缺桶与密钥，缺证据就不进能力清单（见 [docs/object-storage.md](docs/object-storage.md)）。
 - **请求大小上限交给服务器**，不做中间件：413 在管线之前由传输层抛出，再包一层只会和 Kestrel 的配置互相抵消；端点级例外用 `[RequestSizeLimit]`/`[DisableRequestSizeLimit]`。
 - 模块只替换自己登记过的占位实现（`TryAddFrameworkDefault`/`ReplaceFrameworkDefault`）：宿主显式注册的 `ICurrentUser`、`IPermissionGrantStore`、`ITenantMemberValidator` 不会被框架盖掉（§3.4）。
 - 生成的端点默认进工作单元；隔离级别默认 `Unspecified`，因为命名级别是要求而不是提示——存储不支持时直接拒绝开事务（§9.3）。

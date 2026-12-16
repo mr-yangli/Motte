@@ -25,6 +25,7 @@
 | `Motte:MultiTenancy` | `MotteMultiTenancyOptions` | `Motte.MultiTenancy` |
 | `Motte:Settings:Options` | `MotteSettingsOptions` | `Motte.Settings` |
 | `Motte:Caching:Redis` | `MotteRedisCachingOptions` | `Motte.Caching.QuickRedis` |
+| `Motte:BlobStoring` | `MotteBlobStoringOptions` | `Motte.BlobStoring` |
 
 `Motte:Settings:Options` 是显式覆盖推导的结果——`Motte:Settings` 那一层留给设置覆盖链的"部署级"取值，两者不能混用（见 §设置）。
 
@@ -141,6 +142,15 @@
 | `Motte:Idempotency:RetentionPeriod` | `24h` | 已完成响应可重放多久 |
 | `Motte:PayloadProtection:MaxPayloadBytes` | `1 MiB` | **1B..16 MiB** |
 | `Motte:PayloadProtection:AllowedClockSkew` | `2m` | 时间戳容差兼重放窗口 |
+| `Motte:BlobStoring:DefaultProvider` | `local` | 容器没点名 provider 时用这颗 |
+| `Motte:BlobStoring:LocalRoot` | `null` | 用本地 provider 时必填，否则启动即拒 |
+| `Motte:BlobStoring:MaxBytes` | `64 MiB` | ≥1，单个对象上限；容器只能收紧 |
+| `Motte:BlobStoring:BufferSize` | `81920` | **1 KiB..16 MiB**，读写两侧的拷贝缓冲，也是流式写入的峰值驻留 |
+| `Motte:BlobStoring:MaxSignedUrlLifetimeTicks` | `36000000000`（1h） | **1..7 天**（ticks）。写成数值而不是 TimeSpan：`Range` 校验不吃 TimeSpan |
+| `Motte:BlobStoring:Containers:<n>:Name` | — | 小写字母数字加 `.`/`-`，≤32；没声明的容器名一律 `Blob.UnknownContainer` |
+| `Motte:BlobStoring:Containers:<n>:Provider` | 继承默认 | 点名一颗已注册的 `IMotteBlobProvider` |
+| `Motte:BlobStoring:Containers:<n>:MaxBytes` | 继承根 | 与根上限取小，越界的写在读完那些字节前就拒 |
+| `Motte:BlobStoring:Containers:<n>:MaxSignedUrlLifetime` | 继承根 | 与根上限取小；`0` 或负数等于该容器不许签发 |
 
 ## 代码专属，配置里写了也不读
 
