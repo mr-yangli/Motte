@@ -101,6 +101,61 @@ public sealed class MotteLiveDbTests
         await DropProbeTableAsync(provider, kind);
     }
 
+    /// <summary>
+    /// Pins what a script that stops halfway leaves behind on each live target — the fact §5.4 tells operators
+    /// about MySQL's implicit DDL commit, measured rather than assumed.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ConfiguredTargets))]
+    public async Task FailedScript_KeepsTheDdlThatAlreadyCommitted(DbKind kind)
+    {
+        RequireLiveSwitch();
+        await LiveDbTargets.SkipUnlessAvailableAsync(kind);
+
+        // Statement one is DDL, statement two fails. A server that commits DDL implicitly keeps the table and
+        // still records nothing, so the retry runs the same CREATE again — the reason a MySQL script has to be
+        // written repeatable.
+        var history = new ScriptHistory(("0001", "half",
+            $"CREATE TABLE {_probeTable} (Id BIGINT NOT NULL); INSERT INTO {_probeTable}_missing (Id) VALUES (1)"));
+
+        using var provider = await BuildAsync(kind, history);
+        await ResetAsync(provider);
+
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(async () => await MotteDbMigrator.RunAsync(
+            provider, new MotteMigrationOptions { SeedData = false }, TestContext.Current.CancellationToken));
+
+        // The migrator's own message says how to resume; the script that stopped it comes from the runner one
+        // level down, so what an operator needs is on the inner exception.
+        Assert.Contains("live:0001", failure.InnerException!.Message, StringComparison.Ordinal);
+
+        // No version row either way: the run is identifiable as failed, which is what makes retrying it the
+        // documented recovery instead of a silently skipped script.
+        using (var verify = provider.CreateScope())
+        {
+            Assert.Equal(0, await MigrationCountAsync(verify.ServiceProvider));
+        }
+
+        // The probe itself, on a table no script ever created: without this row a driver that answers a
+        // missing object with an empty result set would report every table as surviving.
+        Assert.False(await TableExistsAsync(provider, $"{_probeTable}_missing"));
+        Assert.Equal(kind is DbKind.MySql or DbKind.OceanBase or DbKind.Xugu, await TableExistsAsync(provider, _probeTable));
+
+        // The repeatable shape recovers on every target: the same version, rewritten with IF NOT EXISTS, runs
+        // to completion whether or not the earlier table survived.
+        history.Replace("0001",
+            $"CREATE TABLE IF NOT EXISTS {_probeTable} (Id BIGINT NOT NULL); INSERT INTO {_probeTable} (Id) VALUES (1)");
+        var recovered = await MotteDbMigrator.RunAsync(provider, new MotteMigrationOptions { SeedData = false }, TestContext.Current.CancellationToken);
+        Assert.Equal(["live:0001"], recovered.SqlMigrations);
+
+        using (var after = provider.CreateScope())
+        {
+            Assert.Equal(1, await MigrationCountAsync(after.ServiceProvider));
+            Assert.Equal(1, await ProbeCountAsync(after.ServiceProvider, _probeTable));
+        }
+
+        await DropProbeTableAsync(provider, kind);
+    }
+
     [Theory]
     [MemberData(nameof(ConfiguredTargets))]
     public async Task RetentionDeletesOnlyWhatItsPredicatesAllow(DbKind kind)
@@ -237,6 +292,25 @@ public sealed class MotteLiveDbTests
         using var scope = provider.CreateScope();
         return await scope.ServiceProvider.GetRequiredService<QuickSqlOrm>()
             .Select<MotteIdempotencyRecord>().CountAsync(TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Whether the probe table is readable. A driver error is read as "absent": the same provider just ran a
+    /// script, so anything other than a missing object here is the harness rather than the server.
+    /// </summary>
+    static async Task<bool> TableExistsAsync(ServiceProvider provider, string table)
+    {
+        try
+        {
+            using var scope = provider.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<QuickSqlOrm>()
+                .Ado.QueryAsync<int>($"SELECT COUNT(*) AS Value FROM {table}");
+            return true;
+        }
+        catch (Exception exception) when (exception is not Xunit.Sdk.XunitException)
+        {
+            return false;
+        }
     }
 
     static async Task<int> ProbeCountAsync(IServiceProvider provider, string table)

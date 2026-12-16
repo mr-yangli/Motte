@@ -495,7 +495,7 @@ if (args.Contains("migrate"))
 **SQL 文件级版本化 migration（已实现）**。`IMotteSqlMigrationContributor` 声明一个模块自己的有序脚本历史，`AddMotteSqlMigrations<TModule>()` 从程序集的嵌入资源读（命名约定 `{RootNamespace}.Migrations.{Version}__{name}.sql`，从磁盘读对单文件发布没有意义），也可以直接登记代码构造的历史。`MotteSqlMigrationRunner` 在 `MotteDbMigrator` 里排在 schema 之后、种子之前，**每个目标库各跑一遍**（运行行就落在它描述的库里，租户自带库时不会由宿主库的成功掩盖）。
 
 - **版本排序按段做数值比较**：`2` 在 `10` 前。纯字符串排序会把 `10` 排到 `2` 前面，等于按作者没想的顺序改库。
-- **脚本与其运行行同事务提交**，中断后从第一条未提交的脚本继续，已应用的不会重跑。事务性 DDL 的支持面按库不同：PostgreSQL / SQL Server / SQLite / 虚谷 / OceanBase(Oracle 模式) 失败即回滚，**MySQL 的 DDL 隐式提交**——那条脚本失败时可能已部分生效，所以脚本要写成可重复执行，而校验和保证这种偏差看得见而不是被掩盖。
+- **脚本与其运行行同事务提交**，中断后从第一条未提交的脚本继续，已应用的不会重跑。事务性 DDL 的支持面按库不同，且**虚谷不按 MySQL 的常识归队**：活靶实测（2026-12-16，脚本第一条 `CREATE TABLE` 成功、第二条引用不存在的表而失败）——PostgreSQL 表跟着回滚，库里干净；**MySQL 与虚谷都留下那张半份表**，而两者的运行行都没记上，所以重跑会再次执行同一条 `CREATE TABLE`。结论是脚本一律写成可重复执行（`CREATE TABLE IF NOT EXISTS`、幂等的补数据语句），校验和只保证这种偏差看得见。OceanBase(Oracle 模式) 与 SQL Server 未实测，别照抄 MySQL 或 PG 的行为；SQLite 走的是同一套语句但库里不建常驻对象。
 - **校验和不符直接拒**（`MotteSqlMigrationException`，消息带 contributor、version 与两个 checksum）：改一段已经跑过的历史脚本是部署事故，不是迁移。哈希按换行归一化算，跨平台 checkout 不算改动。
 - 同一 contributor 内重复版本号、库里同一版本有多条运行行，同样是拒；不同模块各自有 `0007` 是正常，所以运行行的主键是 contributor+version 的哈希。
 - 失败信息分两层：runner 说清哪条脚本失败（带原始错误），migrator 补上停在哪个租户库。`MotteSqlMigrationException` 这类"必须修历史"的错误原样上抛，不再套一层。
