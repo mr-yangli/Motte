@@ -28,6 +28,15 @@ dotnet build Motte.slnx -c Release && ./tests/Motte.Core.Tests/bin/Release/net11
 | SQLite | 无 | 系统临时目录下的一次性库 | 用例自建自删，覆盖租户隔离、幂等、UoW、Identity 写路径 |
 | Redis | `MOTTE_REDIS_CONNECTION` | `127.0.0.1:6379,defaultDatabase=13` | 只用 13 号库自己的前缀命名空间，`ClearAsync` 不执行 FLUSHDB |
 
+**缓存面也要在服务端版本对上的靶上跑一遍**：本机 Windows 版 Redis 只有 5.0.14，而 `QuickRedisMotteCache` 依赖的是 SCAN 游标翻页、`TTL` 的 `-1/-2` 两种回复、ZSet 命令族这些**跨版本行为**——它们在 5.0 与线上常见的 6.2/7.x 上不完全同源，跑在旧靶上通过不等于跑在生产版本上通过。局域网那台 7.4.9 是现成的：
+
+```bash
+MOTTE_REDIS_CONNECTION="192.168.0.228:6379,defaultDatabase=13" \
+  ./tests/Motte.Core.Tests/bin/Release/net11.0/Motte.Core.Tests.exe
+```
+
+2026-12-16 这样跑过整册：425 条 / 0 失败 / 20 skip（skip 全是 `MOTTE_LIVE_DB` 未开的跨 Provider 行），其中 `MotteRedisCachingTests` 9 条全绿。本机靶仍适合日常快速回归——两条路的差别只是**命令语义**，不是通过与否。
+
 本机 Redis 需要以 `--save ""` 启动：Windows 版在内存吃紧时 BGSAVE 失败会让服务进入 `-MISCONF` 拒写状态，
 表现为缓存用例莫名报错而不是靶的问题。
 
