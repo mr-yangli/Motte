@@ -1,3 +1,4 @@
+using Motte.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using QuickSql;
@@ -45,11 +46,22 @@ public sealed class MotteCrossTenantScope(
             using var scope = services.CreateScope();
 
             // The ORM is resolved here so its AfterBuild step sees the active flow and omits tenant rules.
-            return await action(
-                new Session(
-                    scope.ServiceProvider.GetRequiredService<QuickSqlOrm>(),
-                    scope.ServiceProvider),
-                cancellationToken).ConfigureAwait(false);
+            var outcome = "failed";
+            try
+            {
+                var result = await action(
+                    new Session(
+                        scope.ServiceProvider.GetRequiredService<QuickSqlOrm>(),
+                        scope.ServiceProvider),
+                    cancellationToken).ConfigureAwait(false);
+                outcome = "completed";
+                return result;
+            }
+            finally
+            {
+                MotteDiagnostics.CrossTenantScopes.Add(
+                    1, new KeyValuePair<string, object?>("outcome", outcome));
+            }
         }
     }
 

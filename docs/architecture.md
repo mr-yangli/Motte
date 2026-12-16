@@ -1061,7 +1061,25 @@ QuickSql 已有实体源生成器与 AOT-safe 注册入口，但其文档给出�
 
 ### 12.3 可观测性
 
-日志使用 `Microsoft.Extensions.Logging` 的结构化 API；Host 负责选择日志 backend/sink。`Motte.AspNetCore.Serilog` 是可选集成，用于 Serilog Host 配置与 HTTP request logging，不是必需依赖。通过 `ILogger`、`ActivitySource`、`Meter` 和标准健康检查暴露请求/模块/数据库/队列/job 的诊断接口。
+**框架侧已落地的面（2026-12-16）**：`Motte.Diagnostics.MotteDiagnostics` 暴露**一颗** `Meter` 与**一颗** `ActivitySource`，同名 `Motte`（宿主只需订一个名字；按模块拆源会把配置面摊到每套部署里）。仪器与记录点：
+
+| 仪器 | 类型 | 标签 | 记在哪 |
+|---|---|---|---|
+| `motte.unit_of_work.completed` | Counter(long) | `outcome=committed\|aborted` | `MotteQuickSqlUnitOfWork.Complete`（aborted 含显式回滚与未提交即释放） |
+| `motte.sql_migration.applied` | Counter(long) | `outcome=applied\|failed` | `MotteSqlMigrationRunner` |
+| `motte.sql_migration.duration` | Histogram(double, ms) | — | 同上，提交后计时 |
+| `motte.retention.removed` | Counter(long) | `participant` | `MotteRetentionRunner` |
+| `motte.tenant.resolution` | Counter(long) | `outcome=resolved\|anonymous\|rejected` | `MotteTenantResolutionMiddleware` |
+| `motte.cross_tenant.scope` | Counter(long) | `outcome=completed\|failed` | `MotteCrossTenantScope`（保留轮自己也走这颗 API） |
+| `motte.idempotency.decision` | Counter(long) | `outcome=acquired\|replayed\|in_progress\|conflict` | `MotteIdempotencyMiddleware` |
+
+标签一律低基数（§12.1）：**不放租户 id、用户 id、路由模板、相关性 id**——那些进日志 scope 与 Activity，基数炸了只是多花钱，进指标后端则会打挂它。
+
+健康探针走框架自己的 `Motte.Health.IMotteDependencyProbe`（`[MotteCollectionContract(Scoped)]`，靠约定扫描收集）：`Motte.QuickSql` 自动贡献 `quicksql` 探针（一次 `SELECT 1`），`Motte.Caching.QuickRedis` 贡献 `cache` 探针（一次键存在读）。宿主调 `MapMotteHealthEndpoints()` 得到 `/health/live`（只看进程，依赖抖动不该让编排器杀容器）与 `/health/ready`（跑所有探针，有失败即 503）。**响应只说状态与失败的探针名**：探针自己的文本常含主机与端口，写进日志而不是写给调用方。两个端点带 `MotteHealthEndpointMarker` 元数据，审计中间件据此跳过——否则一次 503 轮询就是一条审计行。
+
+**仍未落地**：`Motte.AspNetCore.Serilog`（本节旧稿把它写成"可选集成"，实际从没建过这颗包，日志后端一律由宿主的 `Microsoft.Extensions.Logging` 配置决定）；队列深度、DLQ、Outbox 积压、job 延迟、QuickSql 慢查询这些指标属于 Phase 5 的能力，随各自的模块一起加，不在这里空头承诺。
+
+日志使用 `Microsoft.Extensions.Logging` 的结构化 API。通过 `ILogger`、`ActivitySource`、`Meter` 和标准健康检查暴露请求/模块/数据库/队列/job 的诊断接口。
 
 - 使用结构化字段和稳定事件模板；热路径优先 `LoggerMessage` source generation，避免字符串插值、无界对象序列化和高基数字段。
 - 在日志 scope 中关联 trace/correlation ID、模块/操作、tenant 及受限的 actor ID；不得默认记录 request/response body、密码、token、密钥、连接串、完整个人数据或原始 SQL 参数。脱敏在写入 provider 前执行。

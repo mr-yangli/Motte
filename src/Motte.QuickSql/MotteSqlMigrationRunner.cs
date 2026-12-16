@@ -1,3 +1,4 @@
+using Motte.Diagnostics;
 using System.Globalization;
 using Microsoft.Extensions.Logging;
 using QuickSql;
@@ -75,6 +76,9 @@ public sealed class MotteSqlMigrationRunner(
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
+                    MotteDiagnostics.SqlMigrations.Add(
+                        1, new KeyValuePair<string, object?>("outcome", "failed"));
+
                     // Which script stopped the run is the first thing an operator needs, and the store error alone
                     // does not say it. The original stays as the inner exception with its own detail.
                     throw new InvalidOperationException(
@@ -119,12 +123,16 @@ public sealed class MotteSqlMigrationRunner(
         }).ExecuteAffrowsAsync(cancellationToken).ConfigureAwait(false);
         transaction.Commit();
 
+        var elapsed = (timeProvider.GetUtcNow() - started).TotalMilliseconds;
+        MotteDiagnostics.SqlMigrations.Add(1, new KeyValuePair<string, object?>("outcome", "applied"));
+        MotteDiagnostics.SqlMigrationDuration.Record(elapsed);
+
         logger?.LogInformation(
             "Applied SQL migration {Contributor}:{Version} ({Name}) in {Duration} ms.",
             contributor,
             migration.Version,
             migration.Name,
-            (int)(timeProvider.GetUtcNow() - started).TotalMilliseconds);
+            (int)Math.Max(0, elapsed));
     }
 
     /// <summary>Stable identity for one script in one history, so contributors may reuse a version number.</summary>

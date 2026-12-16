@@ -1,3 +1,4 @@
+using Motte.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -211,6 +212,8 @@ public sealed class MotteRetentionRunner(
 
         if (count > 0)
         {
+            MotteDiagnostics.RetentionRemoved.Add(
+                count, new KeyValuePair<string, object?>("participant", participant.Name));
             logger.LogInformation("Retention cleanup removed {Count} row(s) from {Participant}.", count, participant.Name);
         }
 

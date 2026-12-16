@@ -169,6 +169,8 @@ public sealed class MotteAuditLoggingMiddleware(
 
     bool IsExcluded(HttpContext context)
         => context.GetEndpoint()?.Metadata.GetMetadata<DisableMotteAuditingAttribute>() is not null
+        // Health probes are polled by infrastructure, not by users; recording them would bury real operations.
+        || context.GetEndpoint()?.Metadata.GetMetadata<Motte.AspNetCore.Health.MotteHealthEndpointMarker>() is not null
         || settings.IsUrlIgnored(context.Request.Path);
 
     static bool IsSafe(string method) => method is "GET" or "HEAD" or "OPTIONS";

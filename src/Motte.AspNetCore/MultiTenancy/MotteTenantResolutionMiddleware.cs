@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using Motte.AspNetCore.Http;
+using Motte.Diagnostics;
 using Motte.MultiTenancy;
 
 namespace Motte.AspNetCore.MultiTenancy;
@@ -39,9 +40,15 @@ public sealed class MotteTenantResolutionMiddleware(RequestDelegate next)
                 RejectedErrorCode,
                 "The requested tenant is not available for this subject.",
                 cancellationToken: httpContext.RequestAborted).ConfigureAwait(false);
+            MotteDiagnostics.TenantResolutions.Add(
+                1, new KeyValuePair<string, object?>("outcome", "rejected"));
             return;
         }
 
+        MotteDiagnostics.TenantResolutions.Add(
+            1,
+            new KeyValuePair<string, object?>(
+                "outcome", resolution.Tenant is null ? "anonymous" : "resolved"));
         using (currentTenant.Change(resolution.Tenant))
         {
             await next(httpContext).ConfigureAwait(false);

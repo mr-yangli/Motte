@@ -68,7 +68,8 @@ context.Bind<OrdersOptions>("Shop:Orders");     // 想换节名就点名
 
 ## 不用写的东西
 
-- **手写 DI**。契约上带 `[MotteCollectionContract]` 的收集合服务（权限 provider、租户解析贡献者、种子/结构贡献者、保留参与方、管线贡献者…）由扫描登记；`I` + 实现名精确匹配的注册为单服务；顺序敏感用 `[MotteRegisterServices(Order = n)]`，生命周期冲突在组合期抛。
+- **手写 DI**。契约上带 `[MotteCollectionContract]` 的收集合服务（权限 provider、租户解析贡献者、种子/结构贡献者、保留参与方、管线贡献者、`IMotteDependencyProbe`…）由扫描登记；`I` + 实现名精确匹配的注册为单服务；顺序敏感用 `[MotteRegisterServices(Order = n)]`，生命周期冲突在组合期抛。
+- **健康探针的接线**。模块要让自己被 `/health/ready` 问到，只需实现 `IMotteDependencyProbe`（`Name` + 一次廉价读）：宿主调 `MapMotteHealthEndpoints()` 就收集到全部贡献者，返回体只出现探针名，你写的失败文本进日志。别在探针里建表、迁移或重试到底——它在每次负载均衡轮询里跑。
 - **宿主里的注册样板**。`AddMotteApplication<TRoot>()` 之后，`builder.Services` 一行数据访问代码都不必写：QuickSql 可由 `Motte:QuickSql` 配置装配，缓存 provider 由宿主选一颗（`Motte.Caching.QuickRedis`）。
 - **`Use...` 排序**。自带 middleware 的包各交一个 `IMottePipelineContributor`，宿主一行 `app.UseMottePipeline()`。
 

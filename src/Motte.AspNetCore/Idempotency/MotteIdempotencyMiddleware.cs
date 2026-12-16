@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Motte.AspNetCore.Http;
+using Motte.Diagnostics;
 using Motte.AspNetCore.HttpApi;
 using Motte.Idempotency;
 using Motte.Uow;
@@ -129,10 +130,21 @@ public sealed class MotteIdempotencyMiddleware(
                 return;
             }
 
+            MotteDiagnostics.IdempotencyDecisions.Add(
+                1,
+                new KeyValuePair<string, object?>(
+                    "outcome",
+                    acquisition.Status switch
+                    {
+                        MotteIdempotencyAcquisitionStatus.Replay => "replayed",
+                        MotteIdempotencyAcquisitionStatus.InProgress => "in_progress",
+                        MotteIdempotencyAcquisitionStatus.Conflict => "conflict",
+                        _ => "acquired",
+                    }));
+
             switch (acquisition.Status)
             {
-                case MotteIdempotencyAcquisitionStatus.Replay:
-                    if (acquisition.Response is null)
+                case MotteIdempotencyAcquisitionStatus.Replay:                    if (acquisition.Response is null)
                     {
                         throw new InvalidOperationException(
                             "The idempotency store returned a replay outcome without a response.");

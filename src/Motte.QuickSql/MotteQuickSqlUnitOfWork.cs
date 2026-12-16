@@ -1,5 +1,6 @@
 using System.Runtime.ExceptionServices;
 using QuickSql.Transactions;
+using Motte.Diagnostics;
 using Motte.Uow;
 
 namespace Motte.QuickSql;
@@ -213,6 +214,9 @@ internal sealed class MotteQuickSqlUnitOfWork(
         }
 
         IsCompleted = true;
+        MotteDiagnostics.UnitOfWorks.Add(
+            1,
+            new KeyValuePair<string, object?>("outcome", IsCommitted ? "committed" : "aborted"));
         try
         {
             transaction?.Dispose();

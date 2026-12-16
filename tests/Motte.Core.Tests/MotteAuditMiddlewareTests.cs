@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging;
 using QuickSql;
 using QuickSql.Schema;
 using Motte.AspNetCore.AuditLogging;
+using Motte.AspNetCore.Health;
 using Motte.AuditLogging;
 using Motte.Identity;
 using Motte.Modularity;
@@ -111,6 +112,13 @@ public sealed class MotteAuditMiddlewareTests : IAsyncLifetime
 
         Assert.Empty(await EntriesAsync(services, "/internal/ping"));
         Assert.Empty(await EntriesAsync(services, "/audit/quiet"));
+
+        using var live = await client.GetAsync("/health/live", TestContext.Current.CancellationToken);
+        using var ready = await client.GetAsync("/health/ready", TestContext.Current.CancellationToken);
+        Assert.True(live.IsSuccessStatusCode);
+        Assert.Equal(StatusCodes.Status503ServiceUnavailable, (int)ready.StatusCode);
+        Assert.Empty(await EntriesAsync(services, "/health/live"));
+        Assert.Empty(await EntriesAsync(services, "/health/ready"));
     }
 
     [Fact]
@@ -200,6 +208,9 @@ public sealed class MotteAuditMiddlewareTests : IAsyncLifetime
         builder.Logging.ClearProviders();
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddMotteApplication<AuditHttpModule>();
+        // A probe that refuses, so /health/ready answers 503 — the shape that would otherwise write an audit
+        // row on every load-balancer poll.
+        builder.Services.AddSingleton<Motte.Health.IMotteDependencyProbe>(new UnreachableProbe());
         builder.Services.Configure<MotteIdentityOptions>(options => options.PasswordIterations = 1_000);
         builder.Services.Configure<MotteMultiTenancyOptions>(options =>
             options.Tenants.Add(new TenantDefinition { Id = 1, Key = "acme", Name = "Acme" }));
@@ -233,6 +244,9 @@ public sealed class MotteAuditMiddlewareTests : IAsyncLifetime
         application.MapPost("/internal/ping", () => HttpResults.Text("pong"));
         application.MapPost("/audit/quiet", () => HttpResults.Text("quiet"))
             .WithMetadata(new DisableMotteAuditingAttribute());
+        // Health probes are marked by the framework itself; a load balancer polling every few seconds must not
+        // become an audit trail nobody reads.
+        application.MapMotteHealthEndpoints();
         application.MapPost("/audit/boom", BoomAsync);
         application.MapPost("/audit/users", (Func<HttpContext, Task<IResult>>)CreateUserAsync);
         application.MapPost("/audit/refuse", async (HttpContext context) =>
@@ -312,3 +326,13 @@ public sealed class MotteAuditMiddlewareTests : IAsyncLifetime
 
 [DependsOn(typeof(MotteAuditLoggingModule), typeof(MotteIdentityModule), typeof(MotteMultiTenancyModule))]
 sealed class AuditHttpModule : MotteModule;
+
+/// <summary>A readiness probe that always refuses, so the health endpoint answers 503 like a down dependency would.</summary>
+sealed class UnreachableProbe : Motte.Health.IMotteDependencyProbe
+{
+    public string Name => "unreachable";
+
+    public System.Threading.Tasks.ValueTask<Motte.Results.MotteResult> CheckAsync(CancellationToken cancellationToken)
+        => System.Threading.Tasks.ValueTask.FromResult(Motte.Results.MotteResult.Failure(
+            new Motte.Results.MotteError("Health.Unavailable", "the probe refuses on purpose")));
+}
