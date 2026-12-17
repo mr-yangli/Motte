@@ -70,7 +70,10 @@
 1. MinIO 活靶：给我一台可用 endpoint + bucket + 一对 access key（写成 `motte-test.minio.local.txt`，已在 `.gitignore` 口径内），还是这轮先只落本地 provider？
 2. 默认授权：只放行"创建者本人"够不够，还是要框架默认放行"同租户任意成员"、由业务收紧？
 3. 元数据表是否随 `Motte:Retention` 加一种可删数据（默认不删，与审计同口径）。
-4. 外层工作单元回滚时字节怎么收（见下条审查记录第 6 项）。
+
+## 补偿也补不掉的那个窗口
+
+进程在"字节已写进 provider、事务尚未提交"之间被杀：数据库里没有行，内存里没有工作单元，没有任何东西会来删那个对象。**跨桶与数据库不存在一个事务**，所以这不是能靠挂回调解掉的——诚实的做法是承认它是孤儿，并留一个部署侧的清扫：按 provider 列 key、比对元数据表、删掉没有主的名（MinIO 那轮接活靶时一起定，别在没有靶的时候编规则）。
 
 ## 审查记录（2026-12-16，审的是本轮自己的产出）
 
@@ -83,7 +86,7 @@
 | 3 | 元数据库不可达被改写成 `Blob.NotFound` | DB 抖动时调用方可能据此清理自己的业务引用 | 只有 store 自己说 `NotFound` 才折叠，其余原样上报 | 新用例 `StoreBeingUnreachable_IsNotReportedAsMissing`；改回折叠后红 |
 | 4 | `Capabilities` 永远返回**默认 provider** 的，容器点名别的 provider 也说错 | 默认 local + 容器走可签名 provider 时，调用方以为不能签发 | 改成 `CapabilitiesFor(container)`（未发布，直接换签名）；签发前还查 provider 能力位 | 新用例 `Capabilities_AnswerForTheContainerAskedAbout`；改回硬编码默认后红 |
 | 5 | `MotteBlobStoringOptions` 上的 `[Range]/[Required]` **一条都不生效** | 框架的 `context.Bind` 不跑 `ValidateDataAnnotations`（全仓 grep 无一处） | 删掉装饰性特性，规则集中到 `MotteBlobStoringValidator`（`IValidateOptions`）并 `ValidateOnStart`；报错能指到具体键 | 新用例 `ImpossibleBufferSizes_StopTheHostInsteadOfTheRequest`；摘掉注册后红 |
-| 6 | 外层工作单元回滚时字节成孤儿 | 行 insert 挂进环境事务、请求后段失败 | **未修**：需要 UoW 补偿参与者那套机制，先记为待确认第 4 项 | 无 |
+| 6 | 外层工作单元回滚时字节成孤儿 | **已修**：写成功后把 `MotteBlobWriteCompensation` 挂进环境工作单元（`IMotteUnitOfWorkParticipant.RollbackAsync` 覆盖显式回滚、提交失败、未提交即释放三条路），回滚时删对象，删不掉只记 warning 绝不让清理盖住真错误 | 三条用例 `RollbackAfterWrite_…` / `AbandonedUnitOfWorkAlsoCompensates` / `CommitKeepsTheObjectAndTheRowTogether`；把补偿用环境变量关掉后**恰好前两条红、提交那条仍绿** |
 | 7 | `Stat` 能力位是空承诺（枚举里有，接口上没有任何对应方法），本地 provider 却举着 | 调用方按能力分支时拿到无法兑现的旗标 | 删掉该枚举位，本地 provider 报 `None` | — |
 | 8 | `File.Exists` 与 open 之间文件被删 → 报 `ProviderUnavailable` | 竞态窗口极窄，但违反"缺失答 NotFound" | 单独 catch `FileNotFoundException` → `NotFound` | UNVERIFIED（竞态无法稳定复现，只按代码路径确认） |
 | 9 | Windows 保留名（`CON`/`NUL.txt`/`COM1`）能进 leaf | 本机新版 Windows 已放宽，老部署上会变成一个永久性错误配上"暂不可达"的码 | 清洗时拒保留设备名 | UNVERIFIED（本机复现不了老行为，属防御性收紧） |

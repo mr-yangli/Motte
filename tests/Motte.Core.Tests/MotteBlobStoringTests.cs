@@ -276,11 +276,17 @@ public sealed class MotteBlobStoringTests : IAsyncLifetime, IDisposable
         // a different fact, and a caller that is told "missing" may act on it by dropping its own references.
         var services = new ServiceCollection();
         services.AddSingleton(TimeProvider.System);
+        services.AddLogging();
+
+        // Registered before the module runs, so the module's TryAdd leaves this store in place.
         services.AddSingleton<IMotteBlobMetadataStore>(new UnreachableStore());
-        services.AddSingleton<IMotteBlobProvider, LocalMotteBlobProvider>();
-        services.AddSingleton<IMotteBlobGrantEvaluator, MotteCreatorGrantEvaluator>();
-        services.AddScoped<IMotteBlobStorage, MotteBlobStorage>();
-        services.AddSingleton<ICurrentUser>(new TestCurrentUser(id: "u1"));
+        services.AddMotteApplication<BlobHostModule>();
+        services.AddScoped<ICurrentUser>(_ => new TestCurrentUser(id: "u1"));
+        services.AddMotteQuickSqlOrm(DbKind.Sqlite, $"Data Source={_database}", schema =>
+        {
+            schema.SchemaSync = SchemaSyncPolicy.Execute;
+            schema.ForceSchemaSync = true;
+        });
         services.Configure<MotteBlobStoringOptions>(options =>
         {
             options.LocalRoot = _root;
@@ -304,6 +310,76 @@ public sealed class MotteBlobStoringTests : IAsyncLifetime, IDisposable
 
         Assert.False(storage.CapabilitiesFor("docs").HasFlag(MotteBlobCapabilities.SignedReadUrls));
         Assert.True(storage.CapabilitiesFor("signed").HasFlag(MotteBlobCapabilities.SignedReadUrls));
+    }
+
+    [Fact]
+    public async Task RollbackAfterWrite_RemovesTheBytesTheRowWasSupposedToDescribe()
+    {
+        // The bytes reach the provider before the metadata row, and the row joins the ambient unit of work. If
+        // that unit of work does not commit, the object must not survive as a blob nobody can name.
+        var payload = new byte[] { 11, 22, 33 };
+        using (var scope = Scope())
+        {
+            var manager = scope.ServiceProvider.GetRequiredService<Motte.Uow.IMotteUnitOfWorkManager>();
+            await using (var unitOfWork = await manager.BeginAsync(cancellationToken: TestContext.Current.CancellationToken))
+            {
+                var saved = await scope.ServiceProvider.GetRequiredService<IMotteBlobStorage>()
+                    .SaveAsync("docs", Write("doomed.bin", payload), TestContext.Current.CancellationToken);
+                Assert.True(saved.IsSuccess, Why(saved));
+
+                // The object is reachable while the transaction is still open: the write really happened.
+                Assert.NotEmpty(Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories));
+                await unitOfWork.RollbackAsync(TestContext.Current.CancellationToken);
+            }
+        }
+
+        Assert.Empty(Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories));
+        Assert.Equal(0, await RowsAsync());
+    }
+
+    [Fact]
+    public async Task CommitKeepsTheObjectAndTheRowTogether()
+    {
+        // The other half of the compensation: a committed unit of work must not have its object cleaned up.
+        var payload = new byte[] { 44, 55, 66 };
+        string id;
+        using (var scope = Scope())
+        {
+            var manager = scope.ServiceProvider.GetRequiredService<Motte.Uow.IMotteUnitOfWorkManager>();
+            await using (var unitOfWork = await manager.BeginAsync(cancellationToken: TestContext.Current.CancellationToken))
+            {
+                var saved = await scope.ServiceProvider.GetRequiredService<IMotteBlobStorage>()
+                    .SaveAsync("docs", Write("kept.bin", payload), TestContext.Current.CancellationToken);
+                Assert.True(saved.IsSuccess, Why(saved));
+                id = saved.Value.Id;
+                await unitOfWork.CommitAsync(TestContext.Current.CancellationToken);
+            }
+
+            var found = await scope.ServiceProvider.GetRequiredService<IMotteBlobStorage>()
+                .FindAsync(id, TestContext.Current.CancellationToken);
+            Assert.True(found.IsSuccess, Why(found));
+        }
+
+        Assert.Single(Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public async Task AbandonedUnitOfWorkAlsoCompensates()
+    {
+        // No Commit means rollback, including the path where a unit of work is simply dropped.
+        var payload = new byte[] { 77, 88 };
+        using (var scope = Scope())
+        {
+            var manager = scope.ServiceProvider.GetRequiredService<Motte.Uow.IMotteUnitOfWorkManager>();
+            var unitOfWork = await manager.BeginAsync(cancellationToken: TestContext.Current.CancellationToken);
+            var saved = await scope.ServiceProvider.GetRequiredService<IMotteBlobStorage>()
+                .SaveAsync("docs", Write("abandoned.bin", payload), TestContext.Current.CancellationToken);
+            Assert.True(saved.IsSuccess, Why(saved));
+            await unitOfWork.DisposeAsync();
+        }
+
+        Assert.Empty(Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories));
+        Assert.Equal(0, await RowsAsync());
     }
 
     [Fact]

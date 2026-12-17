@@ -1,4 +1,6 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Motte.Uow;
 using Motte.Results;
 using Motte.Security;
 
@@ -24,8 +26,10 @@ public sealed class MotteBlobStorage(
     IEnumerable<IMotteBlobProvider> providers,
     IMotteBlobMetadataStore metadata,
     IEnumerable<IMotteBlobGrantEvaluator> evaluators,
+    IMotteUnitOfWorkManager unitOfWorkManager,
     ICurrentUser currentUser,
-    TimeProvider timeProvider) : IMotteBlobStorage
+    TimeProvider timeProvider,
+    ILogger<MotteBlobStorage> logger) : IMotteBlobStorage
 {
     /// <inheritdoc />
     public MotteBlobCapabilities CapabilitiesFor(string container)
@@ -97,6 +101,15 @@ public sealed class MotteBlobStorage(
             await provider.DeleteAsync(container, key, CancellationToken.None).ConfigureAwait(false);
             return MotteBlobResults.Failure<MotteBlobMetadata>(
                 MotteBlobErrorCodes.Drift, "The provider stored a different number of bytes than it was given.");
+        }
+
+        // The row about to be written joins the ambient unit of work, so the bytes need a rollback path of
+        // their own: without one, a business failure later in the request discards the row and leaves an
+        // object nobody can name. Outside a unit of work there is nothing to compensate against.
+        var ambient = unitOfWorkManager.Current;
+        if (ambient is not null)
+        {
+            ambient.Enlist(new MotteBlobWriteCompensation(provider, container, key, logger));
         }
 
         var record = new MotteBlobMetadata(
