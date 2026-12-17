@@ -89,6 +89,7 @@
 | `IdempotencyGracePeriod` | `00:00:00` | 已完成记录过期后再留多久；`null` = 永久保留，负数抛 |
 | `RefreshTokenGracePeriod` | `14d` | 停用后再留多久；`null` = 永久保留 |
 | `AuditLogRetention` | `null` | **审计默认一条不删**；设了就必须 ≥1 天 |
+| `BlobRetention` | `null` | **存的对象默认一个不删**（对象就是用户数据，不是关于数据的记录）；设了就必须 ≥1 天，删的是元数据行 + 找得到 provider 的字节，provider 已不配的行照删并记 warning |
 
 ## Motte:Identity
 

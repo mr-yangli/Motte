@@ -383,6 +383,102 @@ public sealed class MotteBlobStoringTests : IAsyncLifetime, IDisposable
     }
 
     [Fact]
+    public async Task RetentionIsOffUnlessAnOperatorSetsIt()
+    {
+        // The object is the user's data, so the sweep must be a decision rather than a default.
+        var payload = new byte[] { 1, 2 };
+        using var scope = Scope();
+        var saved = await scope.ServiceProvider.GetRequiredService<IMotteBlobStorage>()
+            .SaveAsync("docs", Write("old.bin", payload), TestContext.Current.CancellationToken);
+        Assert.True(saved.IsSuccess, Why(saved));
+        await AgeAsync(scope.ServiceProvider, saved.Value.Id, TimeSpan.FromDays(400));
+
+        var removed = await scope.ServiceProvider.GetRequiredService<MotteRetentionRunner>()
+            .RunAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, removed);
+        Assert.Single(Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories));
+        Assert.Equal(1, await RowsAsync());
+    }
+
+    [Fact]
+    public async Task RetentionRemovesTheRowAndAsksTheProviderForTheBytes()
+    {
+        var database = TempDatabase("retention");
+        var root = Path.Combine(Path.GetTempPath(), $"motte-blob-retention-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+
+        var services = new ServiceCollection();
+        services.AddSingleton(TimeProvider.System);
+        services.AddLogging();
+        services.AddMotteApplication<BlobHostModule>();
+        services.AddScoped<ICurrentUser>(_ => new TestCurrentUser(id: "u1"));
+        services.AddMotteQuickSqlOrm(DbKind.Sqlite, $"Data Source={database}", schema =>
+        {
+            schema.SchemaSync = SchemaSyncPolicy.Execute;
+            schema.ForceSchemaSync = true;
+        });
+        services.Configure<MotteBlobStoringOptions>(options =>
+        {
+            options.LocalRoot = root;
+            options.Containers.Add(new MotteBlobContainerOptions { Name = "docs" });
+        });
+        services.Configure<MotteRetentionOptions>(options => options.BlobRetention = TimeSpan.FromDays(30));
+
+        await using var provider = services.BuildServiceProvider();
+        await MotteQuickSqlSchema.SyncStructureAsync(provider, TestContext.Current.CancellationToken);
+
+        string id;
+        using (var scope = provider.CreateScope())
+        {
+            var saved = await scope.ServiceProvider.GetRequiredService<IMotteBlobStorage>()
+                .SaveAsync("docs", Write("expired.bin", new byte[] { 5, 6 }), TestContext.Current.CancellationToken);
+            Assert.True(saved.IsSuccess, Why(saved));
+            id = saved.Value.Id;
+            await AgeAsync(scope.ServiceProvider, id, TimeSpan.FromDays(45));
+        }
+
+        using (var sweep = provider.CreateScope())
+        {
+            var removed = await sweep.ServiceProvider.GetRequiredService<MotteRetentionRunner>()
+                .RunAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(1, removed);
+        }
+
+        Assert.Empty(Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories));
+        using (var verify = provider.CreateScope())
+        {
+            Assert.Equal(0, await verify.ServiceProvider.GetRequiredService<QuickSqlOrm>()
+                .Select<MotteBlobRecord>().CountAsync(TestContext.Current.CancellationToken));
+        }
+
+        Delete(database);
+        Directory.Delete(root, recursive: true);
+    }
+
+    /// <summary>Moves a row's creation time into the past, which is how an object ages without waiting.</summary>
+    static async Task AgeAsync(IServiceProvider services, string id, TimeSpan age)
+    {
+        var orm = services.GetRequiredService<QuickSqlOrm>();
+        await orm.Update<MotteBlobRecord>()
+            .Set(record => record.CreationTime, DateTime.UtcNow - age)
+            .Where(record => record.Id == id)
+            .ExecuteAffrowsAsync(TestContext.Current.CancellationToken);
+    }
+
+    string TempDatabase(string purpose)
+        => Path.Combine(Path.GetTempPath(), $"motte-blob-{purpose}-{Guid.NewGuid():N}.db");
+
+    static void Delete(string database)
+    {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        if (File.Exists(database))
+        {
+            File.Delete(database);
+        }
+    }
+
+    [Fact]
     public void ImpossibleBufferSizes_StopTheHostInsteadOfTheRequest()
     {
         // Configured through the module, because that is the path a deployment takes: the rules live in the

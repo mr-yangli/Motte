@@ -74,6 +74,18 @@ public sealed class MotteRetentionOptions
     /// </summary>
     public TimeSpan? AuditLogRetention { get; set; }
 
+    /// <summary>
+    /// Gets or sets how long stored objects are kept, counted from their write time, or
+    /// <see langword="null"/> to keep every object forever. That is the default, and it is the same stance as
+    /// <see cref="AuditLogRetention"/>: a sweep that deletes user uploads is a decision somebody has to make
+    /// on purpose, because the object is the data, not a record about it.
+    /// </summary>
+    /// <remarks>
+    /// Setting this removes the metadata row and asks the provider for the bytes. Objects written by an older
+    /// provider name that is no longer configured cannot be removed, and the pass reports how many it skipped.
+    /// </remarks>
+    public TimeSpan? BlobRetention { get; set; }
+
     /// <summary>Throws when a value cannot be applied.</summary>
     internal void Validate()
     {
@@ -108,6 +120,14 @@ public sealed class MotteRetentionOptions
                 nameof(AuditLogRetention),
                 retention,
                 "Audit logs are kept for at least one day when a retention is set.");
+        }
+
+        if (BlobRetention is { } blobRetention && blobRetention < TimeSpan.FromDays(1))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(BlobRetention),
+                blobRetention,
+                "Stored objects are kept for at least one day when a retention is set.");
         }
     }
 }

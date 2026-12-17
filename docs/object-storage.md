@@ -40,8 +40,8 @@
 ## 不做什么
 
 - 不做客户端直传表单（`PresignedPostPolicy`）、不做版本化/对象锁/生命周期规则、不做服务端加密与 KMS、不做病毒扫描（只留 `IMotteBlobScanParticipant` 之外的余地，本轮不建接口）、不做 CDN 签名、不做跨桶/跨区复制。
+- ~~保留期不接数据保留轮~~ —— 已接（见待确认第 3 项），但**每个桶各自的配额与保留期**仍不做：现在只有根上的一档 `BlobRetention`，按容器分档要等真实用量逼出来再加。
 - 不做"任意 provider 通用适配器"：MinIO 与 OSS 各写各的，不共享未经验证的签名语义（§11.3）。
-- 不在本轮把 `IMotteBlobStorage` 接到 `Motte.Settings` 那种覆盖链上——每个桶的配额与保留期属于 Phase 5 的数据保留扩展。
 
 ## 本轮落了什么
 
@@ -69,7 +69,7 @@
 
 1. MinIO 活靶：给我一台可用 endpoint + bucket + 一对 access key（写成 `motte-test.minio.local.txt`，已在 `.gitignore` 口径内），还是这轮先只落本地 provider？
 2. 默认授权：只放行"创建者本人"够不够，还是要框架默认放行"同租户任意成员"、由业务收紧？
-3. 元数据表是否随 `Motte:Retention` 加一种可删数据（默认不删，与审计同口径）。
+3. 元数据表是否随 `Motte:Retention` 加一种可删数据 —— **已接**：`MotteBlobRetentionParticipant`（`stored-objects`）挂 `Motte:Retention:BlobRetention`，默认 `null` 一个不删（与审计同口径），设了必须 ≥1 天；删的顺序是"先问 provider 要字节、再删行"，provider 已从配置里消失的行照删并记一条 warning（留着只会让每轮重试同一个够不着的对象）。两条用例分别证：默认关时 400 天前的对象仍在，开了以后行与文件一起消失；把 participant 用环境变量摘掉、或把默认值改成 30 天，各自精准变红。
 
 ## 补偿也补不掉的那个窗口
 
