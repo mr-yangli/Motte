@@ -105,9 +105,11 @@ public sealed class MotteBlobStorage(
 
         // The row about to be written joins the ambient unit of work, so the bytes need a rollback path of
         // their own: without one, a business failure later in the request discards the row and leaves an
-        // object nobody can name. Outside a unit of work there is nothing to compensate against.
+        // object nobody can name. Only a transactional boundary can take the row back. Without a
+        // transaction the insert has committed by the time it returns, and the boundary still calls every
+        // participant's rollback on the way out — compensating there deleted the bytes of a row that stayed.
         var ambient = unitOfWorkManager.Current;
-        if (ambient is not null)
+        if (ambient is { Options.IsTransactional: true })
         {
             ambient.Enlist(new MotteBlobWriteCompensation(provider, container, key, logger));
         }
@@ -167,7 +169,30 @@ public sealed class MotteBlobStorage(
             return MotteResult<bool>.Failure(failure!);
         }
 
-        var removed = await Select(record.Provider).DeleteAsync(record.Container, record.Key, cancellationToken).ConfigureAwait(false);
+        var provider = Select(record.Provider);
+        var ambient = unitOfWorkManager.Current;
+        if (ambient is { Options.IsTransactional: true })
+        {
+            // The row's delete joins the ambient transaction, so a rollback later in the request brings
+            // the row back. Bytes removed before that stay removed, and the returned row then describes an
+            // object that is not there — a row without its bytes, which no sweep for orphans can find. The
+            // provider is therefore asked for the bytes only once the row's delete is durable. The
+            // callback is registered after the row's delete answered, so a delete that did not happen
+            // never costs the object its bytes.
+            var removal = await metadata.RemoveAsync(id, cancellationToken).ConfigureAwait(false);
+            if (removal.IsFailure)
+            {
+                return removal;
+            }
+
+            ambient.AddPostCommit(RemoveBytes(provider, record));
+            return MotteResult<bool>.Success(true);
+        }
+
+        // Nothing to roll back: the row's delete commits as it executes. The bytes go first on purpose, so
+        // that a provider refusing to remove them — a file still open for reading on Windows — leaves the
+        // row in place and the call retryable, rather than a row gone and bytes nobody can name.
+        var removed = await provider.DeleteAsync(record.Container, record.Key, cancellationToken).ConfigureAwait(false);
         if (removed.IsFailure)
         {
             return removed;
@@ -176,6 +201,26 @@ public sealed class MotteBlobStorage(
         var row = await metadata.RemoveAsync(id, cancellationToken).ConfigureAwait(false);
         return row.IsFailure ? row : MotteResult<bool>.Success(true);
     }
+
+    /// <summary>
+    /// The post-commit half of a transactional delete. The commit is already durable when it runs, so a
+    /// refusal is reported and leaves the object as one more nobody can name — the outcome the write path
+    /// documents for the window no transaction can cross — instead of being turned into an error that
+    /// would invite a retry of a delete that has happened.
+    /// </summary>
+    Func<CancellationToken, ValueTask> RemoveBytes(IMotteBlobProvider provider, MotteBlobMetadata record)
+        => async cancellationToken =>
+        {
+            var removed = await provider.DeleteAsync(record.Container, record.Key, cancellationToken).ConfigureAwait(false);
+            if (removed.IsFailure)
+            {
+                logger?.LogWarning(
+                    "The object {Key} outlived its metadata row: the provider would not remove it after the commit: {Message}. "
+                    + "It is unreachable but still occupying space.",
+                    record.Key,
+                    removed.Error.Message);
+            }
+        };
 
     /// <inheritdoc />
     public async ValueTask<MotteResult<string>> CreateReadAccessAsync(string id, TimeSpan lifetime, CancellationToken cancellationToken = default)

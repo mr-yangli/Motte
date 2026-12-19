@@ -1,3 +1,4 @@
+using Motte.Options;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Motte.Caching;
@@ -28,20 +29,7 @@ public sealed class MotteAuthorizationModule : MotteModule
     {
         var services = context.Services;
         context.Bind<MotteAuthorizationOptions>()
-            .Validate(
-                static options =>
-                {
-                    try
-                    {
-                        options.Validate();
-                        return true;
-                    }
-                    catch (ArgumentException)
-                    {
-                        return false;
-                    }
-                },
-                "MotteAuthorizationOptions requires a positive CacheDuration.")
+            .ValidateByThrowing(static options => options.Validate())
             .ValidateOnStart();
 
         services.TryAddSingleton<MottePermissionCache>();

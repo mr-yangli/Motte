@@ -27,10 +27,14 @@ public sealed class MotteAuditLoggingOptions
     /// <summary>Whether operations with no authenticated actor are recorded.</summary>
     public bool IsEnabledForAnonymousUsers { get; set; } = true;
 
-    /// <summary>Whether GET/HEAD/OPTIONS requests are recorded; failures are recorded regardless.</summary>
+    /// <summary>Whether GET/HEAD/OPTIONS requests are recorded; failures follow <see cref="AlwaysRecordOnFailure"/>.</summary>
     public bool IsEnabledForSafeRequests { get; set; }
 
-    /// <summary>Whether a failed or denied operation is recorded even when a filter would exclude it.</summary>
+    /// <summary>
+    /// Whether a failed or denied safe request (GET/HEAD/OPTIONS) is recorded even though
+    /// <see cref="IsEnabledForSafeRequests"/> is off. <see cref="IgnoredUrlPrefixes"/> and
+    /// <c>DisableMotteAuditingAttribute</c> still win: they say an endpoint may not be recorded at all.
+    /// </summary>
     public bool AlwaysRecordOnFailure { get; set; } = true;
 
     /// <summary>URL prefixes never recorded, matched case-insensitively against the request path.</summary>

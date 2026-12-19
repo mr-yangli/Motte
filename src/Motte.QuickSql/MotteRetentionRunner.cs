@@ -137,23 +137,7 @@ public sealed class MotteRetentionRunner(
     async ValueTask<IReadOnlyList<TenantInfo?>> ResolveTargetsAsync(CancellationToken cancellationToken)
     {
         using var scope = scopeFactory.CreateScope();
-        var store = scope.ServiceProvider.GetService<ITenantStore>();
-        if (store is null)
-        {
-            // Without a registry nothing is routed by tenant, so every row shares the application database.
-            return [null];
-        }
-
-        List<TenantInfo?> targets = [null];
-        foreach (var tenant in await store.GetListAsync(cancellationToken).ConfigureAwait(false))
-        {
-            if (!tenant.IsSharedDatabase)
-            {
-                targets.Add(tenant);
-            }
-        }
-
-        return targets;
+        return await MotteTenantDatabaseTargets.ResolveAsync(scope.ServiceProvider, cancellationToken).ConfigureAwait(false);
     }
 
     async ValueTask<int> PurgeAsync(

@@ -1,6 +1,10 @@
 <Solution>
   <Folder Name="/docs/">
     <File Path="docs/architecture.md" />
+    <File Path="docs/configuration.md" />
+    <File Path="docs/messaging.md" />
+    <File Path="docs/module-guide.md" />
+    <File Path="docs/object-storage.md" />
     <File Path="docs/testing.md" />
     <File Path="docs/todo.md" />
     <File Path="README.md" />
@@ -36,6 +40,8 @@
     <Project Path="src/Motte.AspNetCore.Scalar/Motte.AspNetCore.Scalar.csproj" />
     <Project Path="src/Motte.EventBus.Abstractions/Motte.EventBus.Abstractions.csproj" />
     <Project Path="src/Motte.EventBus.Local/Motte.EventBus.Local.csproj" />
+    <Project Path="src/Motte.EventBus.QuickSql/Motte.EventBus.QuickSql.csproj" />
+    <Project Path="src/Motte.EventBus.RabbitMq/Motte.EventBus.RabbitMq.csproj" />
     <Project Path="src/Motte.Generators/Motte.Generators.csproj" />
   </Folder>
   <Folder Name="/tests/">

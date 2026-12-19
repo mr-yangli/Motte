@@ -1,4 +1,4 @@
-| `AlwaysRecordOnFailure` = `true` | 异常或被拒时仍记录，即绕过"安全方法不记"这条过滤；`IgnoredUrlPrefixes` 与端点上的 `[DisableMotteAuditing]` 仍然优先（它们表达"这个端点不许记"） |# Motte 模块化单体框架架构设计
+# Motte 模块化单体框架架构设计
 
 > 状态：架构持续演进；当前已实现 `Motte.Core` 模块骨架、Options 启动校验、基础错误/结果契约、`Motte.AspNetCore` 统一 HTTP envelope/全局异常处理、编译期动态 API endpoint 生成及其验证管线、可选 endpoint JSON 载荷加解密、模块化 OpenAPI/Scalar 集成、当前用户抽象与 correlation id、多租户解析与隔离、缓存抽象（provider 由宿主接入，框架不内置实现）、权限策略/资源授权与显式执行主体、`Motte.Identity` 的用户/角色/权限授予/refresh token 数据与服务（PBKDF2-SHA256 可升级散列、锁定与禁用、单次轮换与重放撤销）、`Motte.Authentication.Jwt` 的签发/Bearer 校验/登录刷新登出端点、QuickSql 上的显式工作单元/事务边界、与 UoW 同事务提交的 QuickSql 幂等存储、受控跨租户数据 scope、QuickRedis 共享缓存 provider（跨实例权限失效）、四类记录的审计系统与 `UseMotteAuditLogging()` 中间件、§3.4 的约定注册扫描、以及带覆盖链与敏感掩码的 `Motte.Settings`。其余能力仍待实现。
 > 项目名称：Motte；框架模块、程序集和 NuGet 包统一使用 `Motte.*` 前缀。
@@ -576,7 +576,7 @@ public override void ConfigureServices(MotteModuleContext context)
 | `Motte.MultiTenancy[.Abstractions]` | `framework/architecture/multi-tenancy`、`modules/tenant-management` | 解析优先级、成员校验、共享库/独立库混合策略 | 不借 ABP 租户 Features 系统 |
 | `Motte.Identity` | `modules/identity`、`modules/account` | 用户/角色/授予/锁定/安全戳的字段与状态机 | **不依赖 ASP.NET Core Identity**（ABP 依赖）；散列用 PBKDF2 |
 | `Motte.Authentication.Jwt` | `modules/openiddict`、`modules/identity-server`（仅对照） | token 生命周期与撤销思路 | 不做完整 OAuth Authorization Server，不引 OpenIddict |
-| `Motte.EventBus.Abstractions` / `.Local` | `framework/infrastructure/event-bus/local` | 本地事件订阅注册、失败传播、与 UoW 的时序关系 | 分布式总线属 Phase 5；集成事件走 Outbox |
+| `Motte.EventBus.Abstractions` / `.Local` | `framework/infrastructure/event-bus/local` | 本地事件订阅注册、失败传播、与 UoW 的时序关系；集成事件走 Outbox/Inbox | 本地有界队列默认满时拒绝，不静默丢弃、不无限增长 |
 | `Motte.EventBus.RabbitMq` / Outbox | `framework/infrastructure/event-bus/distributed`、`event-bus/distributed/rabbitmq` | topology、retry/DLQ、幂等消费思路 | at-least-once + Inbox 去重，不宣称 exactly-once |
 | `Motte.AuditLogging` | `framework/infrastructure/audit-logging`、`modules/audit-logging` | 四层审计对象、contributor、参数级 `[DisableAuditing]` 屏蔽 | 三点差异见 §11.1.1（响应体、同事务、失败抛出） |
 | `Motte.Settings` | `framework/infrastructure/settings`、`modules/setting-management` | 定义元数据、provider 链、覆盖顺序、敏感项处理 | 不替代 Host 配置与 secret 管理（§11.2） |
@@ -739,7 +739,7 @@ if (app.Environment.IsDevelopment())
 - `ICurrentTenant` 独立归 `Motte.MultiTenancy`；tenant claim 可作为租户选择/一致性校验输入，但最终租户仍由已验证的租户解析流程确定。
 - 后台 job/消息没有 `HttpContext`：`Motte.Security` 的 `MotteExecutionPrincipal` / `IMotteExecutionContext` 承载显式主体，`Motte.Authorization` 的 `IMotteExecutionScope` 让 job/consumer/seed 在同一执行流中声明主体与租户，并在退出时恢复原值。未声明主体时当前用户为匿名并 fail closed，不会沿用上一个请求或入队者的 ambient user；指定租户时会通过 `ITenantStore` 验证租户存在且启用。HTTP 请求优先使用已认证 identity，无已认证 identity 时回退到显式执行主体，任何请求头都不能声明主体。
 
-当前实现中，账号数据由 `Motte.Identity` 的 QuickSql 表承载：`MotteUser` / `MotteRole` / `MotteUserRole` / `MottePermissionGrant` / `MotteRefreshToken`，主键由 QuickId 雪花分配（`IMotteIdGenerator` 契约在 `Motte.Core`，workerId 来自 `MotteQuickSqlOptions.WorkerId`，未显式配置时按机器名+进程号派生并在启动日志写一次——共享的常量默认值是唯一一种"只在两台节点都已经在写之后才暴露"的重复主键成因）。唯一性不用可空的 `TenantId` 列表达，而是由框架维护的非空 `OwnerKey`（`t:{tenantId}` 或 `host`）与归一化名字组成复合唯一索引，避免各数据库对 NULL 唯一语义不一致。`MottePasswordHasher` 使用 PBKDF2-SHA256，散列串内嵌版本与迭代次数，因此上调工作因子只影响下一次改密并可回报 `SuccessNeedsRehash`；失败计数达阈值写 `LockoutEnd`，禁用账号或改密都会轮换 `SecurityStamp`。凭据校验对"用户不存在"与"密码错误"返回同一码，锁定与禁用另有可区分的码。**两条配套规则**：账号不存在时也要对 `IMottePasswordHasher.DummyHash` 走一次同等工作量的散列，否则"查无此人"毫秒级返回、存在则要跑完整 PBKDF2，端点就成了一台账号枚举机；失败计数走跟踪写入并在 `DbUpdateConcurrencyException` 上按 `DatabaseValues` 里的现值重算后有限重试（≤2 次）——之所以不用 set-based 自增，是因为审计变更记录的是实体写入，绕过跟踪就把"某人连续猜密码"这条安全事实从审计表里删掉了，而并发丢失由并发令牌裁决。`ChangePasswordAsync` 与登录同闸（锁定、禁用、失败计数、成功后归零），见上文改密段。
+当前实现中，账号数据由 `Motte.Identity` 的 QuickSql 表承载：`MotteUser` / `MotteRole` / `MotteUserRole` / `MottePermissionGrant` / `MotteRefreshToken`，主键由 QuickId 雪花分配（`IMotteIdGenerator` 契约在 `Motte.Core`，workerId 来自 `MotteQuickSqlOptions.WorkerId`，未显式配置时按机器名+进程号派生并在启动日志写一次——共享的常量默认值是唯一一种"只在两台节点都已经在写之后才暴露"的重复主键成因）。唯一性不用可空的 `TenantId` 列表达，而是由框架维护的非空 `OwnerKey`（`t:{tenantId}` 或 `host`）与归一化名字组成复合唯一索引，避免各数据库对 NULL 唯一语义不一致。`MottePasswordHasher` 使用 PBKDF2-SHA256，散列串内嵌版本与迭代次数，因此上调工作因子只影响下一次改密并可回报 `SuccessNeedsRehash`；失败计数达阈值写 `LockoutEnd`，禁用账号或改密都会轮换 `SecurityStamp`。凭据校验对"用户不存在"与"密码错误"返回同一码，锁定与禁用另有可区分的码。**两条配套规则**：账号不存在时也要对 `IMottePasswordHasher.DummyHash` 走一次同等工作量的散列，否则"查无此人"毫秒级返回、存在则要跑完整 PBKDF2，端点就成了一台账号枚举机；失败计数走跟踪写入并在每次记录时轮换 `ConcurrencyStamp`；遇到 `DbUpdateConcurrencyException` 时把陈旧副本分离、按主键重读后再累计（最多 16 次）——旧写法按 `DatabaseValues` rebase 的是令牌列而非计数器，而且同一快照二次保存还会继续冲突。之所以不用 set-based 自增，是因为审计变更记录的是实体写入，绕过跟踪就把"某人连续猜密码"这条安全事实从审计表里删掉了。`ChangePasswordAsync` 与登录同闸（锁定、禁用、失败计数、成功后归零），见上文改密段。
 
 **改密不是校验密码的旁路**：`ChangePasswordAsync` 与登录走同一套闸——先判 `IsLockedOut`（`Identity.LockedOut`）与 `IsEnabled`（`Identity.Disabled`），当前密码错时同样 `RecordFailedAccessAsync` 计一次失败，成功后把 `AccessFailedCount` 归零并清 `LockoutEnd`。此前它只验当前密码，于是任何知道用户 id 的人都能拿这个端点无限在线爆破，而且被锁/被禁账号照样改密。**注意这条口径的代价**：角色成员关系与授权判定依赖登录时写入 access token 的角色声明（见 §8），所以"从库里移掉角色"最迟在 access token 寿命到期才对所有会话生效；要更短就把 `AccessTokenLifetime` 调小，别指望服务端撤销能穿透一枚已签发的 JWT。
 
@@ -917,8 +917,8 @@ correlation id 由 `Motte.Security` 的 `IMotteCorrelationIdProvider` 统一供�
 | 总开关 | `IsEnabled` = `true` | 关掉后完全不采集、不写库 |
 | | `ApplicationName` = 入口程序集名 | 多应用共库时区分来源 |
 | | `IsEnabledForAnonymousUsers` = `true` | 只留已认证主体时置 false |
-| 采集范围 | `IsEnabledForSafeRequests` = `false` | GET/HEAD/QUERY 默认不记（对齐 ABP `IsEnabledForGetRequests`） |
-| | `AlwaysRecordOnFailure` = `true` | 异常或被拒时仍记录，即绕过"安全方法不记"这条过滤；`IgnoredUrlPrefixes` 与端点上的 `[DisableMotteAuditing]` 仍然优先（它们表达"这个端点不许记"） |
+| 采集范围 | `IsEnabledForSafeRequests` = `false` | GET/HEAD/OPTIONS 默认不记（对齐 ABP `IsEnabledForGetRequests`）；写过行的读一律补全 |
+| | `AlwaysRecordOnFailure` = `true` | 异常或被拒时仍记录，即绕过"安全方法不记"这条过滤（`false` 则失败的读也不记）；`IgnoredUrlPrefixes` 与端点上的 `[DisableMotteAuditing]` 仍然优先（它们表达"这个端点不许记"） |
 | | `IgnoredUrlPrefixes` | 按 URL 前缀整条排除（ABP `IgnoredUrls`） |
 | | `IgnoredEntityTypeNames` / `EntityHistorySelectors` | 哪些实体参与变更审计；选择器一旦存在就单独决定 |
 | 请求参数 | `CaptureRequestParameters` = `true` | 记 action/service/method/参数 JSON；`[DisableMotteAuditing]` 标注的参数**保留名、值置 null** |
@@ -1073,12 +1073,18 @@ QuickSql 已有实体源生成器与 AOT-safe 注册入口，但其文档给出�
 | `motte.tenant.resolution` | Counter(long) | `outcome=resolved\|anonymous\|rejected` | `MotteTenantResolutionMiddleware` |
 | `motte.cross_tenant.scope` | Counter(long) | `outcome=completed\|failed\|rejected` | `MotteCrossTenantScope`（`rejected` 是重入拒绝；保留轮按目标库逐个走这颗 API，所以基线随租户数走） |
 | `motte.idempotency.decision` | Counter(long) | `outcome=acquired\|replayed\|in_progress\|conflict\|missing_key\|too_large\|store_unavailable` | `MotteIdempotencyMiddleware`，含没查库就拒的那三条 |
+| `motte.eventbus.outbox` | Counter(long) | `outcome=published\|failed\|abandoned` | `MotteEventOutboxRunner` |
+| `motte.eventbus.inbox` | Counter(long) | `outcome=duplicate\|processed\|failed\|discarded` | `MotteEventInbox`（duplicate）与 `MotteEventInboxRunner` |
+| `motte.eventbus.broker_failure` | Counter(long) | `outcome=retry\|dead_letter\|requeued` | `RabbitMqIntegrationEventConsumerService` |
+| `motte.eventbus.duration` | Histogram(double, ms) | `stage=outbox_publish\|inbox_dispatch\|broker_consume` | Outbox/Inbox runner 与 RabbitMQ 消费处理 |
+| `motte.eventbus.outbox_pending` | ObservableGauge(long) | — | `MotteEventBusBacklogProbe`（共享库 + 每独立库租户待派发行数合计） |
+| `motte.eventbus.inbox_pending` | ObservableGauge(long) | — | 同上（待处理收件行数合计） |
 
 标签一律低基数（§12.1）：**不放租户 id、用户 id、路由模板、相关性 id**——那些进日志 scope 与 Activity，基数炸了只是多花钱，进指标后端则会打挂它。
 
-健康探针走框架自己的 `Motte.Health.IMotteDependencyProbe`：`Motte.QuickSql` 的 `quicksql` 探针由 `AddMotteQuickSqlOrm` 注册，`Motte.Caching.QuickRedis` 的 `cache` 探针由 `AddMotteRedisCache` 注册——**两颗都标了 `[MotteRegisterServices(Ignore = true)]`，不进约定扫描**。这不是保守：扫描按程序集闭包收，只要引用了包就登记探针，而"引用了 provider 包却没配连接串"的宿主会在**构造探针列表**时就炸，ready 端点变 500；探针在依赖真正存在的那一刻注册，才是"可选 provider 不该无条件阻断 readiness"。宿主调 `MapMotteHealthEndpoints()` 得到 `/health/live`（只看进程，依赖抖动不该让编排器杀容器）与 `/health/ready`（跑所有探针，有失败即 503；探针列表本身建不起来也算 503 而不是 500，每颗探针另有 **5 秒**预算，卡死不拖垮轮询）。**响应只说状态与失败的探针名**：探针自己的文本常含主机与端口，写进日志而不是写给调用方。两个端点带 `MotteHealthEndpointMarker` 元数据，审计中间件据此跳过——否则一次 503 轮询就是一条审计行。
+健康探针走框架自己的 `Motte.Health.IMotteDependencyProbe`：`Motte.QuickSql` 的 `quicksql` 探针由 `AddMotteQuickSqlOrm` 注册，`Motte.Caching.QuickRedis` 的 `cache` 探针由 `AddMotteRedisCache` 注册，`Motte.EventBus.RabbitMq` 的 `rabbitmq` 探针由该模块显式注册——**三颗都标了 `[MotteRegisterServices(Ignore = true)]`，不进约定扫描**。这不是保守：扫描按程序集闭包收，只要引用了包就登记探针，而"引用了 provider 包却没配连接串"的宿主会在**构造探针列表**时就炸，ready 端点变 500；探针在依赖真正存在的那一刻注册，才是"可选 provider 不该无条件阻断 readiness"。宿主调 `MapMotteHealthEndpoints()` 得到 `/health/live`（只看进程，依赖抖动不该让编排器杀容器）与 `/health/ready`（跑所有探针，有失败即 503；探针列表本身建不起来也算 503 而不是 500，每颗探针另有 **5 秒**预算，卡死不拖垮轮询）。**响应只说状态与失败的探针名**：探针自己的文本常含主机与端口，写进日志而不是写给调用方。两个端点带 `MotteHealthEndpointMarker` 元数据，审计中间件据此跳过——否则一次 503 轮询就是一条审计行。
 
-**仍未落地**：`Motte.AspNetCore.Serilog`（本节旧稿把它写成"可选集成"，实际从没建过这颗包，日志后端一律由宿主的 `Microsoft.Extensions.Logging` 配置决定）；队列深度、DLQ、Outbox 积压、job 延迟、QuickSql 慢查询这些指标属于 Phase 5 的能力，随各自的模块一起加，不在这里空头承诺。
+**仍未落地**：`Motte.AspNetCore.Serilog`（本节旧稿把它写成"可选集成"，实际从没建过这颗包，日志后端一律由宿主的 `Microsoft.Extensions.Logging` 配置决定）；本地队列深度、RabbitMQ 死信队列积压数、job 延迟、QuickSql 慢查询这些指标随各自的模块一起加，不在这里空头承诺；事件箱待处理行数 gauge 已落地，见 [messaging.md](./messaging.md)。
 
 日志使用 `Microsoft.Extensions.Logging` 的结构化 API。通过 `ILogger`、`ActivitySource`、`Meter` 和标准健康检查暴露请求/模块/数据库/队列/job 的诊断接口。
 

@@ -1,3 +1,4 @@
+using Motte.Options;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Motte.Data;
@@ -23,20 +24,7 @@ public sealed class MotteAuditLoggingModule : MotteModule
     {
         var services = context.Services;
         context.Bind<MotteAuditLoggingOptions>()
-            .Validate(
-                static options =>
-                {
-                    try
-                    {
-                        options.Validate();
-                        return true;
-                    }
-                    catch (ArgumentException)
-                    {
-                        return false;
-                    }
-                },
-                "MotteAuditLoggingOptions requires MaxValueLength between 16 and 1000.")
+            .ValidateByThrowing(static options => options.Validate())
             .ValidateOnStart();
 
         services.TryAddSingleton<IMotteAuditValueRedactor, MotteAuditValueRedactor>();

@@ -18,6 +18,8 @@
 | `Motte:HttpApi` | `MotteHttpApiOptions` | `Motte.AspNetCore` |
 | `Motte:QuickSql` | `MotteQuickSqlOptions` | `Motte.QuickSql` |
 | `Motte:Retention` | `MotteRetentionOptions` | `Motte.QuickSql` |
+| `Motte:EventBus` | `MotteEventBusOptions` | `Motte.EventBus.Local` |
+| `Motte:EventBus:RabbitMq` | `MotteRabbitMqOptions` | `Motte.EventBus.RabbitMq` |
 | `Motte:Identity` | `MotteIdentityOptions` | `Motte.Identity` |
 | `Motte:Jwt` | `MotteJwtOptions` | `Motte.Authentication.Jwt` |
 | `Motte:Authorization` | `MotteAuthorizationOptions` | `Motte.Authorization` |
@@ -51,6 +53,8 @@
 | `UseOuterExceptionHandler` | `null` | 管线头部再开一层异常处理，默认不开 |
 | `OpenApi` | `Development` | `MotteOpenApiMode`；只有 Development 档默认暴露文档与 Scalar |
 | `ForwardedHeaders.Enabled` | `false` | 不点名代理就等于全信，客户端 IP 会变成调用方自选 |
+| `ForwardedHeaders.KnownProxies` | 空 | 受信代理的精确 IP（不带端口，IPv4/IPv6 都行）；格式不对启动即拒 |
+| `ForwardedHeaders.KnownNetworks` | 空 | 代理池写 CIDR（`10.0.0.0/8`）；格式不对启动即拒。这两份名单是**唯一**受信名单——BCL 默认的环回清单被清掉，`Enabled` 却两份都空又没开 `TrustAnyProxy` 时启动即拒 |
 | `ForwardedHeaders.TrustAnyProxy` | `false` | 只该出现在开发环境 |
 | `ForwardedHeaders.TrustSchemeAndHost` | `false` | 是否连 `X-Forwarded-Proto`/`-Host` 一起采纳 |
 
@@ -75,6 +79,7 @@
 | `ApplyAuditFields` | `true` | 审计列由框架落写 |
 | `AuditEntityChanges` | `true` | 跟踪写入把变更集交给 `IMotteEntityChangeSink` |
 | `RejectForeignTenantWrites` | `true` | 写入租户与上下文不一致时拒绝 |
+| `TenantConnectionStrings:<连接串名>` | 空 | 独立库租户的连接串，键是租户的 `ConnectionStringName`；先查这里、再查标准的 `ConnectionStrings:<名>`，都没有就抛，**不会回落到共享库** |
 | `WorkerId` | `null` | 雪花 worker id，**必须 0..1023**；留空按机器名+进程号派生并在启动日志写一次，多副本要么各自配、要么接受派生 |
 
 ## Motte:Retention —— 保留清理
@@ -90,6 +95,47 @@
 | `RefreshTokenGracePeriod` | `14d` | 停用后再留多久；`null` = 永久保留 |
 | `AuditLogRetention` | `null` | **审计默认一条不删**；设了就必须 ≥1 天 |
 | `BlobRetention` | `null` | **存的对象默认一个不删**（对象就是用户数据，不是关于数据的记录）；设了就必须 ≥1 天，删的是元数据行 + 找得到 provider 的字节，provider 已不配的行照删并记 warning |
+| `EventInboxRetention` | `2h` | 已处理/已弃 inbox 行的保留时长；设了必须 ≥1 分钟，`null` 永久保留 |
+| `EventOutboxRetention` | `7d` | 已弃 outbox 行的保留时长；设了必须 ≥1 分钟，`null` 永久保留 |
+
+## Motte:EventBus —— 集成事件与事件箱
+
+| 键 | 默认 | 说明 |
+| --- | --- | --- |
+| `UseOutbox` | `true` | 有当前 UoW 且注册了 Outbox 时，`PublishAsync` 只写 `MotteEventOutbox`，不立即发 broker |
+| `LocalQueueCapacity` | `1000` | ≥1；本地有界队列容量 |
+| `LocalQueueFullMode` | `Reject` | `Reject` 满时抛 `MotteEventQueueFullException`；`Wait` 阻塞到有容量 |
+| `LocalWorkerCount` | `1` | ≥1；本地投递 worker 数 |
+| `LocalMaxDeliveryAttempts` | `5` | ≥1；本地投递最大尝试次数，耗尽进 `MotteLocalDeadLetterQueue` |
+| `LocalRetryDelay` | `200ms` | ≥0；本地重试间隔 |
+| `ShutdownDrainTimeout` | `5s` | >0；停机等待本地队列排空的上限，超时后取消剩余等待 |
+| `PollInterval` | `2s` | >0；Outbox / Inbox runner 轮询周期 |
+| `OutboxBatchSize` | `100` | **1..1000**；一轮每批读取的行数 |
+| `OutboxMaxAttempts` | `10` | ≥1；达到后行标 `Abandoned`，不再派发 |
+| `OutboxRetryDelay` | `10s` | ≥0；失败退避基数，按尝试次数翻倍（上限 1 天） |
+| `DispatcherLeaseDuration` | `30s` | >0；Outbox / Inbox 派发租约时长 |
+| `InboxEnabled` | `true` | 入站是否先按 `MessageId` 落 `MotteEventInbox`（重复只入一次），再异步处理 |
+| `InboxBatchSize` | `100` | **1..1000**；一轮每批处理的 inbox 行数 |
+| `InboxMaxRetryCount` | `10` | ≥0；超过后标记 `Discarded` |
+| `InboxRetryBaseDelay` | `10s` | ≥0；失败退避基数，翻倍后受 `InboxMaxRetryDelay` 封顶 |
+| `InboxMaxRetryDelay` | `1h` | ≥0；Inbox 重试延迟上限 |
+
+## Motte:EventBus:RabbitMq —— RabbitMQ 传输
+
+| 键 | 默认 | 说明 |
+| --- | --- | --- |
+| `ConnectionString` | 必填 | AMQP URI；缺失或空白启动即拒。凭据只走宿主配置/环境变量/已忽略的本地文件 |
+| `ClientName` | 必填 | durable 队列名（也是重试/死信队列前缀） |
+| `ExchangeName` | `Motte` | durable exchange 名 |
+| `ExchangeType` | `topic` | exchange 类型；`BindingKey` 依赖它做路由选择 |
+| `BindingKey` | `#` | 绑定到队列的 routing key 模式 |
+| `PrefetchCount` | `10` | **1..1000**；消费者预取上限 |
+| `ReconnectDelay` | `5s` | >0；消费连接失败后的重连延迟 |
+| `RetryEnabled` | `true` | 关掉则失败直接 nack 重回主队列（不建 retry/dead 队列） |
+| `MaxRetryCount` | `5` | ≥0；重试次数上限，超过进 `.dead` |
+| `RetryIntervalMilliseconds` | `[30000,120000,600000,1800000,7200000]` | 每次重试的 TTL（毫秒）；负数拒绝；超出数组长度取最后一项 |
+| `RetryQueueSuffix` | `.retry` | 延迟重试队列后缀 |
+| `DeadLetterQueueSuffix` | `.dead` | 死信队列后缀 |
 
 ## Motte:Identity
 
@@ -97,7 +143,7 @@
 | --- | --- | --- |
 | `PasswordMinLength` | `10` | >0 |
 | `PasswordRequireDigit` / `…Uppercase` / `…Lowercase` | `true` | 三类字符要求 |
-| `PasswordIterations` | `600000` | PBKDF2-SHA256 迭代数，**<1000 直接抛**；散列串内嵌迭代数，上调只影响下次改密 |
+| `PasswordIterations` | `600000` | PBKDF2-SHA256 迭代数，有效范围 **1000..10000000**，越界启动即拒（上限防一个错配或坏行把每次验密变成数秒的拒绝服务）；散列串内嵌迭代数，上调只影响下次改密 |
 | `PasswordSaltSize` | `16` | **16..48** 字节——下限是 `RandomToken` 的入口校验，上限是 `SecurityStamp`/`ConcurrencyStamp` 那两列 64 字符能装下的 base64url 最大输入 |
 | `PasswordKeySize` | `32` | **16..64** 字节 |
 | `IsLockoutEnabled` | `true` | 连续失败锁账号 |
@@ -121,16 +167,44 @@
 
 ## Motte:AuditLogging
 
-`IsEnabled` `true`、`AlwaysRecordOnFailure` `true`、`CaptureRequestParameters` `true`、`IncludeExceptionType`/`IncludeExceptionMessage` `true`。默认关的是四件：`IsEnabledForSafeRequests`（**GET/HEAD/OPTIONS 默认不进审计**，失败仍记）、`CaptureResponses`（响应体什么都可能装）、`IncludeExceptionStackTrace`（栈里带路径与参数）、`IncludeExceptionData`。截断上限都有区间校验：`MaxValueLength` **16..1000**、`MaxResponseLength` **16..5120**（等于列宽）、`MaxExceptionMessageLength` **16..8192**。`ApplicationName` 让多个应用共用一张审计表时能分清是谁写的；`HideFailures` 默认 `false`——审计写失败要冒出来，这一条和 ABP 相反。
+| 键 | 默认 | 说明 |
+| --- | --- | --- |
+| `IsEnabled` | `true` | 总开关：关掉后完全不采集、不写库 |
+| `ApplicationName` | 入口程序集名 | 多个应用共用一张审计表时分清是谁写的；取不到入口程序集记 `unknown` |
+| `IsEnabledForAnonymousUsers` | `true` | 没有已认证主体的**成功**操作是否记录；失败的照记 |
+| `IsEnabledForSafeRequests` | `false` | **GET/HEAD/OPTIONS 默认不进审计**；写过行的读一律补全 |
+| `AlwaysRecordOnFailure` | `true` | 安全方法不记时，**失败或被拒的读**仍记；设 `false` 则失败的读也不记（写操作的失败不受影响）。`IgnoredUrlPrefixes` 与 `[DisableMotteAuditing]` 始终优先——它们说的是"这个端点不许记" |
+| `IgnoredUrlPrefixes` | 空 | 按路径前缀整条排除（不区分大小写），失败也不记；`/health/live`、`/health/ready` 恒不记，不用列进来 |
+| `IgnoredEntityTypeNames` | 空 | 列变更不记的实体，短名或全名，不区分大小写 |
+| `CaptureRequestParameters` | `true` | 查询串与 JSON 请求体（超过 1 MiB 的不读）记到动作行，逐值脱敏 |
+| `MaxValueLength` | `256` | **16..1000**，超长截断并附短摘要 |
+| `SensitiveParameterNames` / `SensitivePropertyNames` | 空 | 额外按名打码的词，子串匹配、不区分大小写；内置清单已含 password、secret、token、credential、authorization、cookie、connectionstring、certificate、privatekey、apikey、accesskey、refreshtoken、securitystamp、concurrencystamp、salt、hash |
+| `IgnoredParameterNames` / `IgnoredPropertyNames` | 空 | 丢弃而不是打码：留名、值存 null |
+| `CaptureResponses` | `false` | 响应体是否入库——响应体什么都可能装；开了也只存 JSON、只到 `MaxResponseLength` |
+| `MaxResponseLength` | `4096` | **16..5120**（等于列宽） |
+| `ResponseContentTypes` | `application/json` | **精确列表**（媒体类型全等，不含参数）；`application/vnd.acme+json` 这类要显式加进来 |
+| `IgnoredResponsePathPrefixes` | `/api/auth` | 永不存响应体的路径前缀——refresh token 不能进审计库 |
+| `IncludeExceptionType` / `IncludeExceptionMessage` | `true` | 异常类型名与消息（消息脱敏并截断） |
+| `MaxExceptionMessageLength` | `512` | **16..8192** |
+| `IncludeExceptionStackTrace` | `false` | 栈里有路径、参数与内部类型名 |
+| `IncludeExceptionData` | `false` | 异常 `Data` 字典，开启前要逐键过脱敏 |
+| `HideFailures` | `false` | 审计写失败是否吞掉；默认冒出来，这一条与 ABP 相反 |
+| `MachineName` | 环境机器名 | 行上的来源机器，截到 128 |
 
-## 其余三节
+## 其余各节
 
 | 键 | 默认 | 说明 |
 | --- | --- | --- |
 | `Motte:Authorization:CacheDuration` | `1m` | >0；授予变更另有代次化失效，两者独立 |
-| `Motte:MultiTenancy:AllowClientTenantSelection` | `false` | 开了才允许 header/query 选租户 |
+| `Motte:MultiTenancy:AllowClientTenantSelection` | `false` | 开了才允许 header/query 选租户；开了却还是默认的"全拒"成员校验器时启动即拒 |
 | `Motte:MultiTenancy:ResolveFromUserClaim` | `true` | 已认证主体的租户 claim 作为兜底 |
-| `Motte:MultiTenancy:HeaderName` / `:QueryStringKey` | 内置名 | 候选租户来源 |
+| `Motte:MultiTenancy:HeaderName` / `:QueryStringKey` | 内置名 | 候选租户来源；空白启动即拒 |
+| `Motte:MultiTenancy:Tenants:<n>:Id` | 必填 | 正整数；重复即拒 |
+| `Motte:MultiTenancy:Tenants:<n>:Key` / `:Name` | 必填 | 租户键（不区分大小写查重）与显示名 |
+| `Motte:MultiTenancy:Tenants:<n>:StorageMode` | `SharedDatabase` | `DatabasePerTenant` 必须同时给 `ConnectionStringName` |
+| `Motte:MultiTenancy:Tenants:<n>:ConnectionStringName` | `null` | 租户库连接串的键，查法见 `Motte:QuickSql:TenantConnectionStrings` |
+| `Motte:MultiTenancy:Tenants:<n>:IsEnabled` | `true` | 停用的租户在每一次查找里都不存在（旧 token、域名映射都解析成"没有这个租户"），不是解析出一个不干活的上下文 |
+| `Motte:MultiTenancy:DomainMappings:<n>:Host` / `:TenantKey` | — | 不带端口的 host（不区分大小写），先于客户端候选求值；`TenantKey` 指向未登记的租户、host 带端口都启动即拒 |
 | `Motte:Settings:CacheDuration` | `30s` | 设置值改就是为了生效，别放大 |
 | `Motte:Settings:ConfigurationPrefix` | `Motte:Settings` | 覆盖链"部署级"的前缀 |
 | `Motte:Caching:Redis:ConnectionString` | `null` | 设了由模块自己建连接 |
@@ -157,4 +231,5 @@
 
 - `MotteMigrationOptions`（`SyncSchema`/`RunSqlMigrations`/`SeedData`/`TenantTargets`/`SystemPrincipalName`）：DbMigrator 的运行参数，没有绑定调用点。
 - `MotteUnitOfWorkOptions`（`IsTransactional`/`IsolationLevel`）：每个工作单元现场指定。
+- `MotteAuditLoggingOptions.EntityHistorySelectors`：`List<Func<Type, bool>>`，配置表达不了，只能在代码里往里加；一旦非空就由它单独决定哪些实体参与变更审计。
 - `MottePasswordPolicy`、种子与 SQL 脚本历史、权限目录、管线贡献者顺序：都是代码声明式的，不存在对应节。

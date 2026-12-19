@@ -46,7 +46,7 @@ public sealed class OrdersModule : MotteModule;
 | 要做什么 | 写什么 | 注意 |
 | --- | --- | --- |
 | 让实体进结构同步 | `IQuickSqlSchemaContributor.RegisterEntities(orm)` | 扫描自动收集，无需注册 |
-| 数据修复、拆列、回填 | `IMotteSqlMigrationContributor` 或嵌入资源 `{RootNamespace}.Migrations.{Version}__{name}.sql` + `AddMotteSqlMigrations<TModule>()` | 按目标库**各跑一遍**并记校验和；改历史脚本直接拒；脚本按语句分发（虚谷上一批只执行第一条）；MySQL 的 DDL 隐式提交，脚本必须写成可重复执行 |
+| 数据修复、拆列、回填 | `IMotteSqlMigrationContributor` 或嵌入资源 `{RootNamespace}.Migrations.{Version}__{name}.sql` + `AddMotteSqlMigrations<TModule>()` | 按目标库**各跑一遍**并记校验和；改历史脚本直接拒；脚本按语句分发（虚谷上一批只执行第一条）；MySQL 与虚谷的 DDL 隐式提交，脚本必须写成可重复执行（`CREATE TABLE IF NOT EXISTS`），PostgreSQL 失败则整份回滚 |
 | 初始数据 | `IDataSeedContributor`（`Name` + `Version` + `SeedAsync`） | 版本行与种子同事务，中断后从失败那个版本继续 |
 
 ### 4. 端点
@@ -69,7 +69,7 @@ context.Bind<OrdersOptions>("Shop:Orders");     // 想换节名就点名
 ## 不用写的东西
 
 - **手写 DI**。契约上带 `[MotteCollectionContract]` 的收集合服务（权限 provider、租户解析贡献者、种子/结构贡献者、保留参与方、管线贡献者、`IMotteDependencyProbe`…）由扫描登记；`I` + 实现名精确匹配的注册为单服务；顺序敏感用 `[MotteRegisterServices(Order = n)]`，生命周期冲突在组合期抛。
-- **健康探针的接线**。模块要让自己被 `/health/ready` 问到，只需实现 `IMotteDependencyProbe`（`Name` + 一次廉价读）：宿主调 `MapMotteHealthEndpoints()` 就收集到全部贡献者，返回体只出现探针名，你写的失败文本进日志。别在探针里建表、迁移或重试到底——它在每次负载均衡轮询里跑。
+- **健康探针的接线**。模块要让自己被 `/health/ready` 问到，只需实现 `IMotteDependencyProbe`（`Name` + 一次廉价读）：宿主调 `MapMotteHealthEndpoints()` 就收集到全部贡献者，返回体只出现探针名，你写的失败文本进日志。别在探针里建表、迁移或重试到底——它在每次负载均衡轮询里跑。**例外**：探针问的依赖是可选的（没配连接串就不该被问），别靠扫描——扫描按程序集闭包收，宿主只是引用了你的包也会被登记。照 `MotteQuickSqlProbe` 那样标 `[MotteRegisterServices(Ignore = true)]`，在依赖真正注册的那一刻登记。
 - **宿主里的注册样板**。`AddMotteApplication<TRoot>()` 之后，`builder.Services` 一行数据访问代码都不必写：QuickSql 可由 `Motte:QuickSql` 配置装配，缓存 provider 由宿主选一颗（`Motte.Caching.QuickRedis`）。
 - **`Use...` 排序**。自带 middleware 的包各交一个 `IMottePipelineContributor`，宿主一行 `app.UseMottePipeline()`。
 

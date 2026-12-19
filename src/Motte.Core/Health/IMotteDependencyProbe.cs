@@ -12,7 +12,9 @@ namespace Motte.Health;
 /// Probes are contributed rather than listed so a host that installs <c>Motte.Caching.QuickRedis</c> is asked
 /// about Redis and one that does not is not — an optional provider must never block readiness for an
 /// application that never opted into it. Registration comes from the convention scan like every other
-/// contributor.
+/// contributor, with one exception: a probe for a dependency the host may reference without configuring is
+/// marked <c>MotteRegisterServices(Ignore = true)</c> and registered together with that dependency, because
+/// the scan collects by assembly closure. The QuickSql and QuickRedis probes are registered that way.
 /// </para>
 /// <para>
 /// The contract returns a <see cref="MotteResult"/> instead of throwing so the caller decides what a failure

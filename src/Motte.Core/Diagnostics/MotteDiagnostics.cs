@@ -74,4 +74,25 @@ public static class MotteDiagnostics
         "motte.idempotency.decision",
         description: "How a request holding an idempotency key ended: first run, replay of a stored response, a live "
             + "attempt being held, a key reused on a different request, or a refusal before the store was consulted.");
+
+    /// <summary>Outbox dispatcher results, tagged <c>outcome=published|failed|abandoned</c>.</summary>
+    public static Counter<long> IntegrationOutbox { get; } = Meter.CreateCounter<long>(
+        "motte.eventbus.outbox",
+        description: "Outbox rows the dispatcher attempted: confirmed and deleted, scheduled for retry, or abandoned after the attempt cap.");
+
+    /// <summary>Inbox decisions and results, tagged <c>outcome=duplicate|processed|failed|discarded</c>.</summary>
+    public static Counter<long> IntegrationInbox { get; } = Meter.CreateCounter<long>(
+        "motte.eventbus.inbox",
+        description: "Inbox outcomes: redeliveries rejected by message id, events processed, failed attempts rescheduled, or events discarded after the retry cap.");
+
+    /// <summary>Broker delivery failure dispositions, tagged <c>outcome=retry|dead_letter|requeued</c>.</summary>
+    public static Counter<long> IntegrationBrokerFailures { get; } = Meter.CreateCounter<long>(
+        "motte.eventbus.broker_failure",
+        description: "How the broker consumer disposed of a failed delivery: delayed retry queue, dead-letter queue, or immediate requeue.");
+
+    /// <summary>Integration event stage durations in milliseconds, tagged <c>stage=outbox_publish|inbox_dispatch|broker_consume</c>.</summary>
+    public static Histogram<double> IntegrationEventDuration { get; } = Meter.CreateHistogram<double>(
+        "motte.eventbus.duration",
+        unit: "ms",
+        description: "Time each integration event stage took, so a stalled broker or handler shows up before retries pile up.");
 }

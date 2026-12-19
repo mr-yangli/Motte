@@ -125,12 +125,15 @@ public sealed class MotteAuditLoggingMiddleware(
             ? StatusCodes.Status500InternalServerError
             : context.Response.StatusCode;
         var result = ResultOf(status, failure);
-        if (result == MotteAuditResult.Success
-            && !settings.IsEnabledForSafeRequests
+        // A read that changed nothing is not worth a row; a read that did write must still be completed.
+        // A read that failed or was denied is a row by default — somebody looking for what is not there is
+        // what an audit trail is for — and AlwaysRecordOnFailure is the switch that says so. Until it was
+        // read here it was true for everybody: setting it to false changed nothing.
+        if (!settings.IsEnabledForSafeRequests
             && IsSafe(context.Request.Method)
-            && !writer.HasWrittenRows)
+            && !writer.HasWrittenRows
+            && (result == MotteAuditResult.Success || !settings.AlwaysRecordOnFailure))
         {
-            // A read that changed nothing is not worth a row; a read that did write must still be completed.
             return;
         }
 

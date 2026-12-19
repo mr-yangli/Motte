@@ -12,6 +12,13 @@ public sealed class MottePasswordHasher(IOptions<MotteIdentityOptions> options) 
 {
     const string Scheme = "pbkdf2-sha256";
     const int Version = 1;
+    // The widest ranges Hash was ever allowed to produce, not the current ones: a row written under an
+    // older, wider policy must stay verifiable.
+    const int MinimumIterations = 1_000;
+    const int MinimumSaltSize = 8;
+    const int MaximumSaltSize = 64;
+    const int MinimumKeySize = 16;
+    const int MaximumKeySize = 64;
     static readonly char[] Separator = [';'];
     string? _dummyHash;
 
@@ -81,6 +88,18 @@ public sealed class MottePasswordHasher(IOptions<MotteIdentityOptions> options) 
             expected = Convert.FromBase64String(segments[4]);
         }
         catch (FormatException)
+        {
+            return MottePasswordVerifyResult.Failure;
+        }
+
+        // A row this code did not write intact fails closed. An empty digest in particular compares equal
+        // to the empty output PBKDF2 gives for a zero-length request, so every password verified against
+        // such a row; a one-byte digest verified one guess in 256; and an unbounded iteration count turns
+        // one sign-in into as much CPU as the row names. Only a corrupted or imported row has these shapes:
+        // Hash never writes them, which is exactly why nothing else would ever notice.
+        if (salt.Length is < MinimumSaltSize or > MaximumSaltSize
+            || expected.Length is < MinimumKeySize or > MaximumKeySize
+            || iterations is < MinimumIterations or > MotteIdentityOptions.MaximumPasswordIterations)
         {
             return MottePasswordVerifyResult.Failure;
         }

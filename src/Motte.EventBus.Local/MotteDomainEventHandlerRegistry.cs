@@ -116,10 +116,22 @@ public sealed class MotteDomainEventHandlerRegistry
         {
             var index = new Index();
             var order = 0;
+            var implementations = new HashSet<Type>();
             foreach (var descriptor in services)
             {
                 // Keyed registrations are not part of the unkeyed handler collection the bus dispatches to.
-                if (descriptor.ServiceKey is not null || descriptor.ServiceType != typeof(IMotteDomainEventHandler))
+                // The closed generic contract is part of it: IMotteDomainEventHandler<T> is a collection
+                // contract, so the convention scan registers a handler under it, and an index that knew
+                // only the non-generic interface never dispatched a handler nobody had registered by hand.
+                if (descriptor.ServiceKey is not null || !IsHandlerContract(descriptor.ServiceType))
+                {
+                    continue;
+                }
+
+                // One handler type reached through both the non-generic interface (a hand registration) and
+                // the closed generic contract (the convention scan) is still one handler, not two. Without
+                // this the same instance ran twice for every event once the generic contract became visible.
+                if (descriptor.ImplementationType is { } implementation && !implementations.Add(implementation))
                 {
                     continue;
                 }
@@ -129,6 +141,11 @@ public sealed class MotteDomainEventHandlerRegistry
 
             return index;
         }
+
+        static bool IsHandlerContract(Type serviceType)
+            => serviceType == typeof(IMotteDomainEventHandler)
+                || (serviceType.IsGenericType
+                    && serviceType.GetGenericTypeDefinition() == typeof(IMotteDomainEventHandler<>));
 
         void Add(int order, ServiceDescriptor descriptor)
         {

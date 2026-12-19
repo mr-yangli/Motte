@@ -1,3 +1,4 @@
+using Motte.Options;
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -44,20 +45,7 @@ public sealed class MotteQuickSqlModule : MotteModule
     public override void ConfigureServices(MotteModuleContext context)
     {
         context.Bind<MotteQuickSqlOptions>()
-            .Validate(
-                static options =>
-                {
-                    try
-                    {
-                        options.Validate();
-                        return true;
-                    }
-                    catch (ArgumentException)
-                    {
-                        return false;
-                    }
-                },
-                "MotteQuickSqlOptions requires a WorkerId between 0 and 1023 and a positive CommandTimeoutSeconds when set.")
+            .ValidateByThrowing(static options => options.Validate())
             .ValidateOnStart();
 
         // One identifier generator per process, shared by every module that assigns entity keys.
@@ -85,20 +73,7 @@ public sealed class MotteQuickSqlModule : MotteModule
         // schedule is the only thing left to configure. The pass itself is a public runner, for a host that
         // turns the schedule off and drives it from a scheduler it already has.
         context.Bind<MotteRetentionOptions>()
-            .Validate(
-                static options =>
-                {
-                    try
-                    {
-                        options.Validate();
-                        return true;
-                    }
-                    catch (ArgumentException)
-                    {
-                        return false;
-                    }
-                },
-                "MotteRetentionOptions requires an interval of at least one minute, a batch of 1 to 1000 rows, at least one batch per pass, and no negative duration.")
+            .ValidateByThrowing(static options => options.Validate())
             .ValidateOnStart();
         context.Services.TryAddScoped(static provider => new MotteSqlMigrationRunner(
             provider.GetRequiredService<QuickSqlOrm>(),

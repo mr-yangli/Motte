@@ -605,6 +605,28 @@ public sealed class MotteAuditLoggingTests : IDisposable
         Assert.Contains("page=2", entry.Url, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task LongRouteActionIsCutToTheColumnWidth()
+    {
+        using var scope = (await _providerTask).CreateScope();
+        var audit = scope.ServiceProvider.GetRequiredService<IMotteAuditLogWriter>();
+        var query = scope.ServiceProvider.GetRequiredService<IMotteAuditLogQueryService>();
+        var token = TestContext.Current.CancellationToken;
+
+        // The caller chooses the path length. The fallback label is built from it, the column is 128
+        // characters wide, and PostgreSQL and MySQL refuse an over-width value — so a long URL used to
+        // fail the audit write of a request that had itself succeeded.
+        var path = "/api/orders/" + new string('a', 300);
+        audit.BeginRequest(new MotteAuditRequestInfo("GET", path));
+        await audit.CompleteRequestAsync(MotteAuditResult.Success, 200, null, token);
+
+        var entry = Assert.Single(
+            await query.FindAsync(new MotteAuditLogQuery(Take: 20), token),
+            record => record.Url?.StartsWith("/api/orders/aaa", StringComparison.Ordinal) == true);
+        Assert.Equal(128, entry.Action.Length);
+        Assert.StartsWith("GET /api/orders/", entry.Action, StringComparison.Ordinal);
+    }
+
     sealed record Payload(
         string Name,
         string Token,

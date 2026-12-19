@@ -314,28 +314,14 @@ public sealed class MotteUserManager(
     async Task RecordFailedAccessAsync(MotteUser user, CancellationToken cancellationToken)
     {
         var settings = options.Value;
-        var now = clock.GetUtcNow().UtcDateTime;
 
         // Tracked, not a set-based increment: the audit sink observes entity writes, and a
-        // failed sign-in is exactly the event a security review expects to find in the audit table. The
-        // concurrency token makes parallel guessing safe to retry, so no attempt is lost and the caller
-        // never sees an exception that is not its own problem.
+        // failed sign-in is exactly the event a security review expects to find in the audit table.
         for (var attempt = 0; ; attempt++)
         {
-            if (user.LockoutEnd is { } expiry && expiry <= now)
+            if (CountFailure(user, clock.GetUtcNow().UtcDateTime, settings))
             {
-                // The penalty window has passed, so the failures that filled it stop counting. Left alone,
-                // the counter stays at the threshold for the life of the account and one guess per window
-                // re-locks it indefinitely — a denial of service costing the attacker a single request each
-                // window, and the framework deliberately does not rate limit these endpoints.
-                user.AccessFailedCount = 0;
-                user.LockoutEnd = null;
-            }
-
-            user.AccessFailedCount++;
-            if (settings.IsLockoutEnabled && user.AccessFailedCount >= settings.MaxFailedAccessAttempts)
-            {
-                user.LockoutEnd = now.Add(settings.LockoutDuration);
+                return;
             }
 
             try
@@ -343,15 +329,62 @@ public sealed class MotteUserManager(
                 await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                 return;
             }
-            catch (global::QuickSql.DbUpdateConcurrencyException exception) when (attempt < 2 && exception.DatabaseValues is { } database)
+            catch (global::QuickSql.DbUpdateConcurrencyException) when (attempt < MaximumConflictRetries)
             {
-                // Rebase on the value another writer committed rather than the one this scope read.
-                user.AccessFailedCount = Convert.ToInt32(
-                    database.TryGetValue(nameof(MotteUser.AccessFailedCount), out var stored) ? stored : user.AccessFailedCount,
-                    System.Globalization.CultureInfo.InvariantCulture);
-                user.ConcurrencyStamp = MotteIdentityText.RandomToken(settings.PasswordSaltSize);
+                // Another guess recorded itself first. The session still holds the copy it read, and a write
+                // compares against the stamp in that copy's snapshot, so writing the same instance again
+                // loses the same way — the exception's DatabaseValues names the token columns only, never
+                // the counter. The row is therefore read again: the fresh copy carries the count the other
+                // writer committed, and its snapshot names the stamp the next write has to match.
+                var userId = user.Id;
+                db.Users.Entry(user).State = global::QuickSql.Tracking.EntityState.Detached;
+                var fresh = await db.Users.Where(candidate => candidate.Id == userId).FirstOrDefaultAsync(cancellationToken)
+                    .ConfigureAwait(false);
+                if (fresh is null)
+                {
+                    // Deleted, or no longer inside the tenant filter, while the guess was being checked.
+                    return;
+                }
+
+                user = fresh;
             }
         }
+    }
+
+    const int MaximumConflictRetries = 16;
+
+    /// <summary>Applies one failure to the copy in hand, stamping it for the write.</summary>
+    /// <returns>Whether there is nothing to record, because the account is already locked.</returns>
+    static bool CountFailure(MotteUser user, DateTime now, MotteIdentityOptions settings)
+    {
+        if (user.IsLockedOut(now))
+        {
+            // A locked account stops accumulating failures. Counting them would let the same guesses that
+            // are refused keep pushing the lockout forward, turning a bounded penalty into a permanent one.
+            return true;
+        }
+
+        if (user.LockoutEnd is { } expiry && expiry <= now)
+        {
+            // The penalty window has passed, so the failures that filled it stop counting. Left alone,
+            // the counter stays at the threshold for the life of the account and one guess per window
+            // re-locks it indefinitely — a denial of service costing the attacker a single request each
+            // window, and the framework deliberately does not rate limit these endpoints.
+            user.AccessFailedCount = 0;
+            user.LockoutEnd = null;
+        }
+
+        user.AccessFailedCount++;
+        if (settings.IsLockoutEnabled && user.AccessFailedCount >= settings.MaxFailedAccessAttempts)
+        {
+            user.LockoutEnd = now.Add(settings.LockoutDuration);
+        }
+
+        // Rotated on every recorded failure, not only after a conflict: the stamp is what tells a scope
+        // holding an older copy that its copy is older. Left alone, a stale copy compares equal and
+        // overwrites the count silently, which is a lockout threshold that a parallel wave walks through.
+        user.ConcurrencyStamp = MotteIdentityText.RandomToken(settings.PasswordSaltSize);
+        return false;
     }
     async ValueTask<MotteUser?> FindNormalizedAsync(string normalizedUserName, CancellationToken cancellationToken)
         => string.IsNullOrEmpty(normalizedUserName)

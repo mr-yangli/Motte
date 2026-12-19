@@ -25,8 +25,9 @@ dotnet build Motte.slnx -c Release && ./tests/Motte.Core.Tests/bin/Release/net11
 
 | 靶 | 环境变量 | 默认 | 说明 |
 |---|---|---|---|
-| SQLite | 无 | 系统临时目录下的一次性库 | 用例自建自删，覆盖租户隔离、幂等、UoW、Identity 写路径 |
+| SQLite | 无 | 系统临时目录下的一次性库 | 用例自建自删，覆盖租户隔离、幂等、UoW、Identity 写路径、集成事件事件箱 |
 | Redis | `MOTTE_REDIS_CONNECTION` | `127.0.0.1:6379,defaultDatabase=13` | 只用 13 号库自己的前缀命名空间，`ClearAsync` 不执行 FLUSHDB |
+| RabbitMQ | `MOTTE_RABBITMQ_CONNECTION` | 本仓根 `motte-test.rabbitmq.connection.local.txt` | 缺配置或连不上时真机用例 skip；只创建带 GUID 的临时 exchange/queue 并在结束时删除 |
 
 **缓存面也要在服务端版本对上的靶上跑一遍**：本机 Windows 版 Redis 只有 5.0.14，而 `QuickRedisMotteCache` 依赖的是 SCAN 游标翻页、`TTL` 的 `-1/-2` 两种回复、ZSet 命令族这些**跨版本行为**——它们在 5.0 与线上常见的 6.2/7.x 上不完全同源，跑在旧靶上通过不等于跑在生产版本上通过。局域网那台 7.4.9 是现成的：
 
@@ -42,6 +43,11 @@ MOTTE_REDIS_CONNECTION="192.168.0.228:6379,defaultDatabase=13" \
 
 ## 过滤器要写全名
 
+`-class` / `-method` 匹配的是**完整类型名**：`-class MotteAuditLoggingTests` 不会命中任何用例，运行器只打印
+`Starting:` 后以 `Total: 0` 结束，看起来像挂死。正确写法是 `-class Motte.Core.Tests.MotteAuditLoggingTests`，
+`-method` 还要带方法名。真挂死与"没匹配到"用 CPU 区分：卡住的进程若持续吃 CPU 是自旋，`CPU` 增量为 0 且线程
+数不变是阻塞（用 `Get-Process` 两次采样即可判断，再决定要不要上 `dotnet-stack`）。
+
 ## 跨 Provider 活靶（默认关）
 
 `MotteLiveDbTests` 只在 `MOTTE_LIVE_DB=1` 时参与运行；连接串按"环境变量 `MOTTE_<PROVIDER>_CONNECTION` → 本仓根 `motte-test.<provider>.connection.local.txt` → 兄弟仓 `../sql/quicksql-test.<provider>.connection.local.txt`"顺序取，`*.connection.local.txt` 已在 `.gitignore` 里。测试只用独立的 `motte_it` 库（自己 `CREATE DATABASE`，无权限则跳过），不会写共用库。
@@ -50,10 +56,23 @@ MOTTE_REDIS_CONNECTION="192.168.0.228:6379,defaultDatabase=13" \
 MOTTE_LIVE_DB=1 ./tests/Motte.Core.Tests/bin/Release/net11.0/Motte.Core.Tests.exe -class Motte.Core.Tests.MotteLiveDbTests
 ```
 
-`-class` / `-method` 匹配的是**完整类型名**：`-class MotteAuditLoggingTests` 不会命中任何用例，运行器只打印
-`Starting:` 后以 `Total: 0` 结束，看起来像挂死。正确写法是 `-class Motte.Core.Tests.MotteAuditLoggingTests`，
-`-method` 还要带方法名。真挂死与"没匹配到"用 CPU 区分：卡住的进程若持续吃 CPU 是自旋，`CPU` 增量为 0 且线程
-数不变是阻塞（用 `Get-Process` 两次采样即可判断，再决定要不要上 `dotnet-stack`）。
+`MotteEventBusLiveDbTests` 用同一开关在 PG / MySQL 实跑事件箱建表、Outbox 派发删行与 Inbox 去重处理：
+
+```bash
+MOTTE_LIVE_DB=1 ./tests/Motte.Core.Tests/bin/Release/net11.0/Motte.Core.Tests.exe -class Motte.Core.Tests.MotteEventBusLiveDbTests
+```
+
+独立库租户事件箱与积压 gauge 在 SQLite 上由 `MotteEventBusTenantDbTests`（共享库 + 独立库租户，2 条）覆盖。
+
+## 消息队列真靶
+
+`MotteRabbitMqEventBusTests` 的 4 条真机用例（发布确认、重试死信、TCP 中继断线重连、死信回放）默认读取 `MOTTE_RABBITMQ_CONNECTION`，否则从本仓根 `motte-test.rabbitmq.connection.local.txt`（已忽略，不入库）读第一行非注释；两者都没有或 broker 连不上时这几条用例 skip。测试用唯一 GUID 命名 exchange/queue，结束时删除；断线重连用本地 TCP 中继断开全部连接并短暂拒绝新连接，不重启共享 broker。探针失败与配置校验 2 条不依赖 broker 照常运行。
+
+```bash
+./tests/Motte.Core.Tests/bin/Release/net11.0/Motte.Core.Tests.exe -class Motte.Core.Tests.MotteRabbitMqEventBusTests
+```
+
+2026-12-19 本机整册：490 条 / 0 失败 / 22 skip（20 条既有 `MOTTE_LIVE_DB` 活库行 + 2 条事件箱活库行；RabbitMQ 真机已配置因而 4 条真机用例实跑）。`MOTTE_LIVE_DB=1` 另跑 `MotteEventBusLiveDbTests` 2 条通过。
 
 
 ## 分析器口径

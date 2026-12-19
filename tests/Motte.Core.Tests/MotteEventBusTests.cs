@@ -248,7 +248,39 @@ public sealed class MotteEventBusTests : IDisposable
         await bus.PublishAfterCommitAsync(new OrphanEvent());
     }
 
-    async Task<ServiceProvider> BuildProviderAsync()
+    [Fact]
+    public async Task AHandlerRegisteredByConventionAloneStillRuns()
+    {
+        // IMotteDomainEventHandler<T> is a collection contract, so AddMotteApplication registers every
+        // implementation under its closed generic type. The dispatch index used to read only the
+        // non-generic interface, so a handler nobody registered by hand was found by nobody.
+        using var provider = await BuildProviderAsync();
+        Interlocked.Exchange(ref ConventionalHandler.Runs, 0);
+
+        using var scope = provider.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<IMotteEventBus>()
+            .PublishAsync(new ConventionalEvent(), TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, ConventionalHandler.Runs);
+    }
+
+    [Fact]
+    public async Task AHandlerRegisteredByHandAndByConventionRunsOnce()
+    {
+        // The hand registration names the non-generic interface while the scan adds the closed generic
+        // contract. Both describe the same handler type, so the index must not dispatch it twice.
+        using var provider = await BuildProviderAsync(
+            services => services.AddMotteDomainEventHandler<ConventionalEvent, ConventionalHandler>());
+        Interlocked.Exchange(ref ConventionalHandler.Runs, 0);
+
+        using var scope = provider.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<IMotteEventBus>()
+            .PublishAsync(new ConventionalEvent(), TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, ConventionalHandler.Runs);
+    }
+
+    async Task<ServiceProvider> BuildProviderAsync(Action<IServiceCollection>? configure = null)
     {
         var services = new ServiceCollection();
         services.AddSingleton(TimeProvider.System);
@@ -270,6 +302,7 @@ public sealed class MotteEventBusTests : IDisposable
         services.AddMotteDomainEventHandler<SeenEvent, SeenHandler>();
         services.AddMotteDomainEventHandler<PoisonEvent, PoisonHandler>();
         services.AddMotteDomainEventHandler<PoisonAfterCommitEvent, PoisonAfterCommitHandler>();
+        configure?.Invoke(services);
 
         var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         await MotteQuickSqlSchema.SyncStructureAsync(provider);
@@ -318,6 +351,20 @@ public sealed class MotteEventBusTests : IDisposable
     record PoisonAfterCommitEvent : IMotteDomainEvent;
 
     record OrphanEvent : IMotteDomainEvent;
+
+    /// <summary>Public so the convention scan finds it; nothing registers it by hand.</summary>
+    public sealed record ConventionalEvent : IMotteDomainEvent;
+
+    public sealed class ConventionalHandler : IMotteDomainEventHandler<ConventionalEvent>
+    {
+        public static int Runs;
+
+        public ValueTask HandleAsync(ConventionalEvent eventData, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref Runs);
+            return ValueTask.CompletedTask;
+        }
+    }
 
     sealed class OrderHandler(Journal journal, IMotteEventBus bus) : IMotteDomainEventHandler<OrderCreatedEvent>
     {

@@ -35,6 +35,8 @@
     <ProjectReference Include="..\..\src\Motte.Uow\Motte.Uow.csproj" />
     <ProjectReference Include="..\..\src\Motte.EventBus.Abstractions\Motte.EventBus.Abstractions.csproj" />
     <ProjectReference Include="..\..\src\Motte.EventBus.Local\Motte.EventBus.Local.csproj" />
+    <ProjectReference Include="..\..\src\Motte.EventBus.QuickSql\Motte.EventBus.QuickSql.csproj" />
+    <ProjectReference Include="..\..\src\Motte.EventBus.RabbitMq\Motte.EventBus.RabbitMq.csproj" />
     <ProjectReference Include="..\..\src\Motte.Idempotency\Motte.Idempotency.csproj" />
     <ProjectReference Include="..\..\src\Motte.Idempotency.QuickSql\Motte.Idempotency.QuickSql.csproj" />
     <ProjectReference Include="..\..\src\Motte.QuickSql\Motte.QuickSql.csproj" />

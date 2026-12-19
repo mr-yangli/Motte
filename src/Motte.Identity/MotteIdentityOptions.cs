@@ -21,6 +21,13 @@ public sealed class MotteIdentityOptions
     /// </summary>
     public int PasswordIterations { get; set; } = 600_000;
 
+    /// <summary>
+    /// The largest iteration count that is accepted, for new hashes and for stored ones alike. About four
+    /// seconds of work per verification on current hardware: beyond it a mistyped configuration, or a
+    /// corrupted row, turns every sign-in into a denial of service rather than a slow one.
+    /// </summary>
+    public const int MaximumPasswordIterations = 10_000_000;
+
     /// <summary>Salt size in bytes.</summary>
     public int PasswordSaltSize { get; set; } = 16;
 
@@ -55,12 +62,12 @@ public sealed class MotteIdentityOptions
             throw new ArgumentOutOfRangeException(nameof(PasswordMinLength), PasswordMinLength, "Password minimum length must be positive.");
         }
 
-        if (PasswordIterations < 1_000)
+        if (PasswordIterations is < 1_000 or > MaximumPasswordIterations)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(PasswordIterations),
                 PasswordIterations,
-                "PBKDF2 iterations below 1000 are not a defensible work factor.");
+                $"PBKDF2 iterations must be between 1000, a defensible work factor, and {MaximumPasswordIterations}.");
         }
 
         // Both ends of this range come from consumers, not from taste: MotteIdentityText.RandomToken refuses

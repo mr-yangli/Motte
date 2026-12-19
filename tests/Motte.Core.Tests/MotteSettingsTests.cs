@@ -96,6 +96,27 @@ public sealed class MotteSettingsTests : IDisposable
 
         Assert.Throws<InvalidOperationException>(() => context.Add(new MotteSettingDefinition { Name = "ui.theme" }));
     }
+
+    [Fact]
+    public void AnOverrideMustSpellTheNameAsDeclared()
+    {
+        // AddOrUpdate indexed by exact casing, so this pair became two definitions for what a
+        // case-insensitive collation keeps as one row — and a blank name went in without a word.
+        var context = new MotteSettingDefinitionContext();
+        context.Add(new MotteSettingDefinition { Name = "Ui.Theme", DefaultValue = "dark" });
+
+        Assert.Throws<InvalidOperationException>(
+            () => context.AddOrUpdate(new MotteSettingDefinition { Name = "ui.theme", DefaultValue = "light" }));
+        Assert.Throws<ArgumentException>(
+            () => context.AddOrUpdate(new MotteSettingDefinition { Name = " ", DefaultValue = "light" }));
+        var untouched = Assert.Single(context.Definitions);
+        Assert.Equal("dark", untouched.DefaultValue);
+
+        // The declared spelling replaces the declaration instead of sitting beside it.
+        context.AddOrUpdate(new MotteSettingDefinition { Name = "Ui.Theme", DefaultValue = "light" });
+        var only = Assert.Single(context.Definitions);
+        Assert.Equal("light", only.DefaultValue);
+    }
     [Fact]
     public async Task DeclaredDefaultIsUsedWhenNothingOverrides()
     {

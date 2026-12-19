@@ -39,6 +39,37 @@ public sealed class MottePasswordHasherTests
     }
 
     [Fact]
+    public void Verify_FailsClosedOnARowThisCodeDidNotWriteIntact()
+    {
+        var hasher = CreateHasher();
+        var salt = Convert.ToBase64String(new byte[16]);
+        var digest = Convert.ToBase64String(new byte[32]);
+
+        // An empty digest compared equal to the empty output PBKDF2 gives for a zero-length request, so
+        // every password verified against such a row; a one-byte digest verified one guess in 256.
+        Assert.Equal(MottePasswordVerifyResult.Failure, hasher.Verify("anything", $"pbkdf2-sha256;1;1000;{salt};"));
+        Assert.Equal(MottePasswordVerifyResult.Failure, hasher.Verify("anything", "pbkdf2-sha256;1;1000;;AAAA"));
+        Assert.Equal(MottePasswordVerifyResult.Failure,
+            hasher.Verify("anything", $"pbkdf2-sha256;1;1000;{salt};{Convert.ToBase64String(new byte[1])}"));
+
+        // An iteration count above the ceiling is refused before any work is done for it: computing it
+        // would cost seconds, and the answer would be the same failure either way.
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        Assert.Equal(
+            MottePasswordVerifyResult.Failure,
+            hasher.Verify(
+                "anything",
+                $"pbkdf2-sha256;1;{MotteIdentityOptions.MaximumPasswordIterations + 1};{salt};{digest}"));
+        Assert.True(System.Diagnostics.Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(1));
+
+        // The rest of the widest shape Hash ever produced: a row outside it did not come from this code.
+        Assert.Equal(MottePasswordVerifyResult.Failure, hasher.Verify("anything", $"pbkdf2-sha256;1;999;{salt};{digest}"));
+        Assert.Equal(
+            MottePasswordVerifyResult.Failure,
+            hasher.Verify("anything", $"pbkdf2-sha256;1;1000;{Convert.ToBase64String(new byte[65])};{digest}"));
+    }
+
+    [Fact]
     public void Verify_ReportsRehashWhenStoredWorkFactorIsLower()
     {
         var stored = CreateHasher(iterations: 1_000).Hash("Passw0rd-long");
@@ -227,6 +258,24 @@ public sealed class MotteIdentityTests : IDisposable
         Assert.True(created.IsSuccess, created.IsSuccess ? "created" : created.Error!.Code);
         Assert.True(created.Value.SecurityStamp.Length <= 64, $"stamp length {created.Value.SecurityStamp.Length}");
         Assert.True(created.Value.ConcurrencyStamp.Length <= 64, $"stamp length {created.Value.ConcurrencyStamp.Length}");
+    }
+
+    [Fact]
+    public async Task AnIterationCountNoSignInCouldAffordIsRefusedAtStartup()
+    {
+        // The count had a floor and no ceiling, so a value taking minutes per verification passed
+        // validation and was first paid by whoever created an account. Validation runs on host start, so
+        // this one needs a real host rather than the bare provider the other tests use.
+        var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder();
+        AddIdentityServices(builder.Services);
+        builder.Services.Configure<MotteIdentityOptions>(options =>
+            options.PasswordIterations = MotteIdentityOptions.MaximumPasswordIterations + 1);
+        using var host = builder.Build();
+
+        var failure = await Assert.ThrowsAsync<Microsoft.Extensions.Options.OptionsValidationException>(
+            () => host.StartAsync());
+
+        Assert.Contains(nameof(MotteIdentityOptions.PasswordIterations), failure.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -535,6 +584,12 @@ public sealed class MotteIdentityTests : IDisposable
         var firstUsers = first.ServiceProvider.GetRequiredService<IMotteUserManager>();
         var secondUsers = second.ServiceProvider.GetRequiredService<IMotteUserManager>();
 
+        // Each scope reads the account before either records anything, so the second one saves a copy
+        // that is already old. Without these two reads the calls merely run one after the other and each
+        // reads afresh, which never reaches the path this test exists for.
+        Assert.NotNull(await firstUsers.FindByNameAsync("ada"));
+        Assert.NotNull(await secondUsers.FindByNameAsync("ada"));
+
         Assert.False((await firstUsers.ValidateCredentialsAsync("ada", "nope")).IsSuccess);
         Assert.False((await secondUsers.ValidateCredentialsAsync("ada", "also-nope")).IsSuccess);
 
@@ -685,6 +740,17 @@ public sealed class MotteIdentityTests : IDisposable
     ServiceProvider BuildProvider(Action<ServiceCollection>? configure = null)
     {
         var services = new ServiceCollection();
+        AddIdentityServices(services);
+        configure?.Invoke(services);
+
+        var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+        MotteQuickSqlSchema.SyncStructureAsync(provider).GetAwaiter().GetResult();
+        return provider;
+    }
+
+    /// <summary>The registrations an identity host needs, shared by the bare provider and the real host.</summary>
+    void AddIdentityServices(IServiceCollection services)
+    {
         services.AddSingleton<TimeProvider>(_clock);
         services.AddMotteApplication<IdentityHostModule>();
         services.AddSingleton<IPermissionDefinitionProvider, TestPermissionDefinitionProvider>();
@@ -703,12 +769,6 @@ public sealed class MotteIdentityTests : IDisposable
             builder.SchemaSync = SchemaSyncPolicy.Execute;
             builder.ForceSchemaSync = true;
         });
-
-        configure?.Invoke(services);
-
-        var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
-        MotteQuickSqlSchema.SyncStructureAsync(provider).GetAwaiter().GetResult();
-        return provider;
     }
 
     IdentityScope CreateScope(TenantInfo tenant)

@@ -25,6 +25,7 @@
 - **授权是贡献者**：`IMotteBlobGrantEvaluator` 带 `[MotteCollectionContract(Scoped)]`，框架默认实现只放行创建者本人同租户内访问；业务模块加自己的 evaluator 放宽（例如客服工单场景）。宿主显式注册始终优先（§3.4）。
 - **能力声明而不是假设**：`MotteBlobCapabilities` 上有 `SignedReadUrls` 等位。不支持签发时 `CreateReadAccessAsync` 返回 `null`，调用方走框架代理下载——不把桶改成公开桶。
 - **写序**：先写字节 → 再插元数据行（同一工作单元）；插行失败时尽力删掉刚写的对象，并且**错误照原样冒出来**，不谎报成功。
+- **删除序**：事务边界内元数据行删随事务，字节删除挂到提交后回调——回滚时行与字节都还在；无事务时先删字节再删行，provider 拒绝删字节则行仍在、调用可重试。
 
 ## 门槛（每条都要能红）
 
@@ -45,7 +46,7 @@
 
 ## 本轮落了什么
 
-两颗新包：`Motte.BlobStoring`（契约 + 本地 provider + 框架默认授权）与 `Motte.BlobStoring.QuickSql`（`MotteBlob` 元数据表 + 结构贡献）。门槛册的读数（2026-12-16 实跑，13 条用例全在 `MotteBlobStoringTests`，无服务器）：
+两颗新包：`Motte.BlobStoring`（契约 + 本地 provider + 框架默认授权）与 `Motte.BlobStoring.QuickSql`（`MotteBlob` 元数据表 + 结构贡献）。门槛册的读数（2026-12-16 实跑，20 条用例全在 `MotteBlobStoringTests`，无服务器）：
 
 | 断言 | 读数 |
 |---|---|
@@ -57,7 +58,7 @@
 | provider 不可达 | root 指向一个普通文件 → `Blob.ProviderUnavailable`，元数据表 **0 行** |
 | 未声明的容器 | 一个字节都没读之前 `Blob.UnknownContainer` |
 
-两条门禁按"改坏再看红"验过：把默认授权贡献者改成永远弃权，`StrangerCannotReadEvenWithTheKey` 当场红；把长度核对比去掉，`ProviderOverstatingItsLength` 当场红。全仓 Release 零警零错，离线册 440 条 / 0 失败 / 20 skip（skip 仍是跨 Provider 活库行）。
+两条门禁按"改坏再看红"验过：把默认授权贡献者改成永远弃权，`StrangerCannotReadEvenWithTheKey` 当场红；把长度核对比去掉，`ProviderOverstatingItsLength` 当场红。全仓 Release 零警零错，离线册 459 条 / 0 失败 / 20 skip（skip 仍是跨 Provider 活库行）。
 
 ## 什么还没验证
 
@@ -86,7 +87,7 @@
 | 3 | 元数据库不可达被改写成 `Blob.NotFound` | DB 抖动时调用方可能据此清理自己的业务引用 | 只有 store 自己说 `NotFound` 才折叠，其余原样上报 | 新用例 `StoreBeingUnreachable_IsNotReportedAsMissing`；改回折叠后红 |
 | 4 | `Capabilities` 永远返回**默认 provider** 的，容器点名别的 provider 也说错 | 默认 local + 容器走可签名 provider 时，调用方以为不能签发 | 改成 `CapabilitiesFor(container)`（未发布，直接换签名）；签发前还查 provider 能力位 | 新用例 `Capabilities_AnswerForTheContainerAskedAbout`；改回硬编码默认后红 |
 | 5 | `MotteBlobStoringOptions` 上的 `[Range]/[Required]` **一条都不生效** | 框架的 `context.Bind` 不跑 `ValidateDataAnnotations`（全仓 grep 无一处） | 删掉装饰性特性，规则集中到 `MotteBlobStoringValidator`（`IValidateOptions`）并 `ValidateOnStart`；报错能指到具体键 | 新用例 `ImpossibleBufferSizes_StopTheHostInsteadOfTheRequest`；摘掉注册后红 |
-| 6 | 外层工作单元回滚时字节成孤儿 | **已修**：写成功后把 `MotteBlobWriteCompensation` 挂进环境工作单元（`IMotteUnitOfWorkParticipant.RollbackAsync` 覆盖显式回滚、提交失败、未提交即释放三条路），回滚时删对象，删不掉只记 warning 绝不让清理盖住真错误 | 三条用例 `RollbackAfterWrite_…` / `AbandonedUnitOfWorkAlsoCompensates` / `CommitKeepsTheObjectAndTheRowTogether`；把补偿用环境变量关掉后**恰好前两条红、提交那条仍绿** |
+| 6 | 外层工作单元回滚时字节成孤儿 | **已修**：写成功后把 `MotteBlobWriteCompensation` 挂进**事务型**环境工作单元（`IMotteUnitOfWorkParticipant.RollbackAsync` 覆盖显式回滚、提交失败、未提交即释放三条路），回滚时删对象，删不掉只记 warning 绝不让清理盖住真错误 | 三条用例 `RollbackAfterWrite_…` / `AbandonedUnitOfWorkAlsoCompensates` / `CommitKeepsTheObjectAndTheRowTogether`；把补偿用环境变量关掉后**恰好前两条红、提交那条仍绿** |
 | 7 | `Stat` 能力位是空承诺（枚举里有，接口上没有任何对应方法），本地 provider 却举着 | 调用方按能力分支时拿到无法兑现的旗标 | 删掉该枚举位，本地 provider 报 `None` | — |
 | 8 | `File.Exists` 与 open 之间文件被删 → 报 `ProviderUnavailable` | 竞态窗口极窄，但违反"缺失答 NotFound" | 单独 catch `FileNotFoundException` → `NotFound` | UNVERIFIED（竞态无法稳定复现，只按代码路径确认） |
 | 9 | Windows 保留名（`CON`/`NUL.txt`/`COM1`）能进 leaf | 本机新版 Windows 已放宽，老部署上会变成一个永久性错误配上"暂不可达"的码 | 清洗时拒保留设备名 | UNVERIFIED（本机复现不了老行为，属防御性收紧） |
@@ -95,3 +96,10 @@
 审查还确认了三件我当时不确定、但**查过没问题**的事：扫描按 `ServiceType+ImplementationType` 去重，所以模块里的 `TryAdd*` 不会让 provider 变成两份；Scoped 的 `MotteBlobStorage` 注入 Singleton provider 合法且必要；写侧 `TenantId` 由 AOP 盖章、读侧由强制过滤器兜，跨租户与非创建者两条路各自都能测红（它们是独立的闸，不是一个开关的两种表现）。
 
 同轮在可观测性那路审出并已修的，记在 [todo.md](./todo.md) 与本文件同级：探针从"引用包就登记"改为"依赖存在才登记"（否则引用 QuickRedis 而未配连接串的宿主，`/health/ready` 是 500 而不是 503）、ready 端点对探针列表本身建不起来兜成 503、每颗探针 5 秒预算、迁移耗时直方图补失败样本、跨租户重入计 `rejected`、幂等计数器把没查库就拒的三条也计上、以及指标文档写的取值集合与代码实际发的不一致。
+
+## 续审（2026-12-19，对写/删事务边界与约定注册的追补）
+
+| # | 症状 | 修法 | 证据 |
+|---|---|---|---|
+| 11 | 非事务工作单元的边界退出时仍调用回滚钩子：插入已即时提交，补偿却删掉字节，留下指向空对象的行 | 写补偿只在 `Options.IsTransactional` 时挂载 | 新用例 `NonTransactionalWrite_IsNotCompensatedWhenItsBoundaryIsAbandoned`；去掉 `IsTransactional` 守卫后红 |
+| 12 | 事务内删对象先删字节再删行，之后回滚把行找回来而字节已经不在 | 事务边界内行删随事务、字节删挪到 post-commit 回调（提交后才删）；无事务保持先删字节再删行，provider 拒绝时行仍在可重试 | 新用例 `TransactionalDelete_WaitsForCommitAndLeavesBothUntouchedOnRollback`（回滚后行与字节都在，提交后两者才一起消失） |

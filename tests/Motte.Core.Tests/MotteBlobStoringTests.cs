@@ -383,6 +383,80 @@ public sealed class MotteBlobStoringTests : IAsyncLifetime, IDisposable
     }
 
     [Fact]
+    public async Task NonTransactionalWrite_IsNotCompensatedWhenItsBoundaryIsAbandoned()
+    {
+        // Without a transaction the row is committed by the insert itself. The boundary still calls every
+        // participant's rollback on the way out, so compensating there deleted the bytes of a row that stayed.
+        var token = TestContext.Current.CancellationToken;
+        using (var scope = Scope())
+        {
+            var manager = scope.ServiceProvider.GetRequiredService<Motte.Uow.IMotteUnitOfWorkManager>();
+            var unitOfWork = await manager.BeginAsync(
+                new Motte.Uow.MotteUnitOfWorkOptions { IsTransactional = false },
+                token);
+            var saved = await scope.ServiceProvider.GetRequiredService<IMotteBlobStorage>()
+                .SaveAsync("docs", Write("kept.bin", new byte[] { 1, 2, 3 }), token);
+            Assert.True(saved.IsSuccess, Why(saved));
+            await unitOfWork.DisposeAsync();
+        }
+
+        Assert.Single(Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories));
+        Assert.Equal(1, await RowsAsync());
+    }
+
+    [Fact]
+    public async Task TransactionalDelete_WaitsForCommitAndLeavesBothUntouchedOnRollback()
+    {
+        var token = TestContext.Current.CancellationToken;
+        string id;
+        using (var scope = Scope())
+        {
+            var saved = await scope.ServiceProvider.GetRequiredService<IMotteBlobStorage>()
+                .SaveAsync("docs", Write("removable.bin", new byte[] { 9, 8, 7 }), token);
+            Assert.True(saved.IsSuccess, Why(saved));
+            id = saved.Value.Id;
+        }
+
+        using (var scope = Scope())
+        {
+            var manager = scope.ServiceProvider.GetRequiredService<Motte.Uow.IMotteUnitOfWorkManager>();
+            var storage = scope.ServiceProvider.GetRequiredService<IMotteBlobStorage>();
+            await using (var unitOfWork = await manager.BeginAsync(cancellationToken: token))
+            {
+                var deleted = await storage.DeleteAsync(id, token);
+                Assert.True(deleted.IsSuccess, Why(deleted));
+
+                // The bytes outlive the row inside the transaction: a rollback brings the row back, and
+                // removing the bytes before the commit would leave it describing an object that is not there.
+                Assert.Single(Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories));
+                await unitOfWork.RollbackAsync(token);
+            }
+
+            Assert.True((await storage.FindAsync(id, token)).IsSuccess);
+        }
+
+        Assert.Single(Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories));
+
+        using (var scope = Scope())
+        {
+            var manager = scope.ServiceProvider.GetRequiredService<Motte.Uow.IMotteUnitOfWorkManager>();
+            var storage = scope.ServiceProvider.GetRequiredService<IMotteBlobStorage>();
+            await using (var unitOfWork = await manager.BeginAsync(cancellationToken: token))
+            {
+                var deleted = await storage.DeleteAsync(id, token);
+                Assert.True(deleted.IsSuccess, Why(deleted));
+                Assert.Single(Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories));
+                await unitOfWork.CommitAsync(token);
+            }
+
+            Assert.True((await storage.FindAsync(id, token)).IsFailure);
+        }
+
+        Assert.Empty(Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories));
+        Assert.Equal(0, await RowsAsync());
+    }
+
+    [Fact]
     public async Task RetentionIsOffUnlessAnOperatorSetsIt()
     {
         // The object is the user's data, so the sweep must be a decision rather than a default.

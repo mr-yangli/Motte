@@ -1,3 +1,4 @@
+using Motte.Options;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Motte.Authorization;
@@ -27,20 +28,7 @@ public sealed class MotteIdentityModule : MotteModule
         // Password policy, lockout, and refresh-token lifetime are deployment choices, so they are read
         // from Motte:Identity rather than fixed by the code that happens to register this module.
         context.Bind<MotteIdentityOptions>()
-            .Validate(
-                static options =>
-                {
-                    try
-                    {
-                        options.Validate();
-                        return true;
-                    }
-                    catch (ArgumentException)
-                    {
-                        return false;
-                    }
-                },
-                "MotteIdentityOptions has an out-of-range password, lockout, worker, or refresh token setting.")
+            .ValidateByThrowing(static options => options.Validate())
             .ValidateOnStart();
 
         // Module order decides who registers first, and the tenancy module's fail-closed default would

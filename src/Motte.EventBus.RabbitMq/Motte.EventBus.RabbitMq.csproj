@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Motte.EventBus.RabbitMq</PackageId>
+    <Description>RabbitMQ transport for Motte integration events with publisher confirms and retry/dead-letter queues.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Motte.Core\Motte.Core.csproj" />
+    <ProjectReference Include="..\Motte.EventBus.Abstractions\Motte.EventBus.Abstractions.csproj" />
+    <ProjectReference Include="..\Motte.EventBus.Local\Motte.EventBus.Local.csproj" />
+    <PackageReference Include="RabbitMQ.Client" Version="7.3.0" />
+  </ItemGroup>
+</Project>

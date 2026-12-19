@@ -1,3 +1,4 @@
+using Motte.Options;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.DependencyInjection;
 using Motte.AspNetCore;
@@ -25,20 +26,7 @@ public sealed class MotteAuthenticationJwtModule : MotteModule
     {
         var services = context.Services;
         context.Bind<MotteJwtOptions>()
-            .Validate(
-                static options =>
-                {
-                    try
-                    {
-                        options.Validate();
-                        return true;
-                    }
-                    catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
-                    {
-                        return false;
-                    }
-                },
-                "MotteJwtOptions needs an issuer, an audience, one active signing key of at least 32 bytes, and a short access token lifetime.")
+            .ValidateByThrowing(static options => options.Validate())
             .ValidateOnStart();
 
         services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)

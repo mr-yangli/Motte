@@ -1,3 +1,4 @@
+using Motte.Options;
 using Microsoft.Extensions.DependencyInjection;
 using Motte.Caching;
 using Motte.Modularity;
@@ -23,20 +24,7 @@ public sealed class MotteSettingsModule : MotteModule
         // holds the deployment-level setting values (Motte:Settings:<name>), so reading the options from
         // that same section would let any setting named like an option overwrite it.
         context.Bind<MotteSettingsOptions>("Motte:Settings:Options")
-            .Validate(
-                static options =>
-                {
-                    try
-                    {
-                        options.Validate();
-                        return true;
-                    }
-                    catch (ArgumentException)
-                    {
-                        return false;
-                    }
-                },
-                "MotteSettingsOptions requires a ConfigurationPrefix and a non-negative CacheDuration.")
+            .ValidateByThrowing(static options => options.Validate())
             .ValidateOnStart();
     }
 

@@ -101,6 +101,33 @@ public sealed class MotteAuditMiddlewareTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task FailedSafeRequestIsRecordedUnlessAlwaysRecordOnFailureIsOff()
+    {
+        // Safe requests are off and nothing was written, so the only thing keeping a failed read is
+        // AlwaysRecordOnFailure. The option was never read: it was true for everybody.
+        var (client, services) = await StartAsync();
+        using var missing = await client.GetAsync("/audit/missing", TestContext.Current.CancellationToken);
+        Assert.Equal(404, (int)missing.StatusCode);
+        using var faulted = await client.GetAsync("/audit/read-boom", TestContext.Current.CancellationToken);
+        Assert.Equal(500, (int)faulted.StatusCode);
+        Assert.NotEmpty(await EntriesAsync(services, "/audit/missing"));
+        Assert.NotEmpty(await EntriesAsync(services, "/audit/read-boom"));
+
+        var held = await StartAsync(static options => options.AlwaysRecordOnFailure = false);
+        using var quietMissing = await held.Client.GetAsync("/audit/missing", TestContext.Current.CancellationToken);
+        Assert.Equal(404, (int)quietMissing.StatusCode);
+        using var quietFaulted = await held.Client.GetAsync("/audit/read-boom", TestContext.Current.CancellationToken);
+        Assert.Equal(500, (int)quietFaulted.StatusCode);
+        Assert.Empty(await EntriesAsync(held.Services, "/audit/missing"));
+        Assert.Empty(await EntriesAsync(held.Services, "/audit/read-boom"));
+
+        // Turning it off holds the safe-method filter only: a write that fails is still a row.
+        using var quietWrite = await held.Client.PostAsync("/audit/boom", null, TestContext.Current.CancellationToken);
+        Assert.Equal(500, (int)quietWrite.StatusCode);
+        Assert.NotEmpty(await EntriesAsync(held.Services, "/audit/boom"));
+    }
+
+    [Fact]
     public async Task IgnoredUrlsAndDisabledEndpointsLeaveNothing()
     {
         var (client, services) = await StartAsync(static options => options.IgnoredUrlPrefixes.Add("/internal"));
@@ -241,6 +268,8 @@ public sealed class MotteAuditMiddlewareTests : IAsyncLifetime
         application.UseMotteAuditLogging();
         application.MapPost("/audit/orders", () => HttpResults.Json(new { id = 5, token = "raw-token" }));
         application.MapGet("/audit/health", () => HttpResults.Text("ok"));
+        application.MapGet("/audit/missing", () => HttpResults.NotFound());
+        application.MapGet("/audit/read-boom", BoomAsync);
         application.MapPost("/internal/ping", () => HttpResults.Text("pong"));
         application.MapPost("/audit/quiet", () => HttpResults.Text("quiet"))
             .WithMetadata(new DisableMotteAuditingAttribute());

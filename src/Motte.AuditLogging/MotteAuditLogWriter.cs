@@ -286,6 +286,12 @@ public sealed class MotteAuditLogWriter(
             entry.Action = _routeAction ?? UnspecifiedAction;
         }
 
+        // Last, because it applies to whoever won: the column is 128 characters wide and the fallback label
+        // carries the request path, whose length the caller chooses. PostgreSQL and MySQL refuse an
+        // over-width value, so without this a long URL turned the audit write into a failure — and a
+        // request that had otherwise succeeded into a 500 after its response had already begun.
+        entry.Action = Truncate(entry.Action, 128) ?? UnspecifiedAction;
+
         if (_rootWritten)
         {
             // The row already committed with the data it describes; only the late request fields move.

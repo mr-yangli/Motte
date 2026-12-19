@@ -1,3 +1,4 @@
+using Motte.Options;
 using Microsoft.Extensions.DependencyInjection;
 using Motte.Modularity;
 
@@ -30,20 +31,7 @@ public sealed class MotteCachingQuickRedisModule : MotteModule
     public override void ConfigureServices(MotteModuleContext context)
     {
         context.Bind<MotteRedisCachingOptions>(SectionName)
-            .Validate(
-                static options =>
-                {
-                    try
-                    {
-                        options.Validate();
-                        return true;
-                    }
-                    catch (ArgumentException)
-                    {
-                        return false;
-                    }
-                },
-                "MotteRedisCachingOptions requires a non-empty KeyPrefix and a scan page size between 10 and 10000.")
+            .ValidateByThrowing(static options => options.Validate())
             .ValidateOnStart();
 
         // A configured connection string is enough to wire the provider. Checking the section directly
