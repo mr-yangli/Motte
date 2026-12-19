@@ -72,7 +72,7 @@ MOTTE_LIVE_DB=1 ./tests/Motte.Core.Tests/bin/Release/net11.0/Motte.Core.Tests.ex
 ./tests/Motte.Core.Tests/bin/Release/net11.0/Motte.Core.Tests.exe -class Motte.Core.Tests.MotteRabbitMqEventBusTests
 ```
 
-2026-12-19 本机整册：490 条 / 0 失败 / 22 skip（20 条既有 `MOTTE_LIVE_DB` 活库行 + 2 条事件箱活库行；RabbitMQ 真机已配置因而 4 条真机用例实跑）。`MOTTE_LIVE_DB=1` 另跑 `MotteEventBusLiveDbTests` 2 条通过。
+2026-12-19 本机整册：491 条 / 0 失败 / 22 skip（20 条既有 `MOTTE_LIVE_DB` 活库行 + 2 条事件箱活库行；RabbitMQ 真机已配置因而 4 条真机用例实跑）。`MOTTE_LIVE_DB=1` 另跑 `MotteEventBusLiveDbTests` 2 条通过。
 
 
 ## 分析器口径

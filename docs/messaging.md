@@ -2,7 +2,7 @@
 
 设计口径见 [architecture.md](./architecture.md) §9.2、§10.1 与 §4 模块边界。本文件记录本轮已落地的形状、默认值、实测口径与剩余边界；改了代码没改这册，就算没改完。
 
-**状态**：P1–P3 与收尾项已落地（2026-12-19），并完成一轮独立代码审查修复。离线测试册 490 条 / 0 失败 / 22 skip；2026-12-19 实跑 RabbitMQ 真机 4 条（发布确认、重试死信、断线重连、死信回放）、PostgreSQL/MySQL 活库各 1 条均通过。
+**状态**：P1–P3 与收尾项已落地（2026-12-19），并完成一轮独立代码审查修复。离线测试册 491 条 / 0 失败 / 22 skip；2026-12-19 实跑 RabbitMQ 真机 4 条（发布确认、重试死信、断线重连、死信回放）、PostgreSQL/MySQL 活库各 1 条均通过。
 
 ## 目标与边界
 
@@ -19,7 +19,7 @@
 | `Motte.EventBus.Abstractions`（扩面） | 集成事件契约、`MotteEventEnvelope`、总线/处理器/传输/收发件箱/派发器接缝、`MotteEventBusOptions`、JSON 工具 | Core |
 | `Motte.EventBus.Local`（扩面） | 本地有界 `Channel<T>` 传输、单进程分发 worker（独立 scope + 重试 + 本地死信）、保留领域事件路径 | Core、Uow、Abstractions、MultiTenancy.Abstractions、Security |
 | `Motte.EventBus.QuickSql`（新） | `MotteEventOutbox` / `MotteEventInbox` 表与 schema 贡献、UoW 入箱、派发/收件 runner、租约、保留清理 participant | Core、Abstractions、Local、QuickSql、Uow |
-| `Motte.EventBus.RabbitMq`（新） | RabbitMQ 传输（publisher confirm）、拓扑声明、消费回执、retry/DLQ、重连、健康探针 | Core、Abstractions、Local、RabbitMQ.Client 7.3.0 |
+| `Motte.EventBus.RabbitMq`（新） | RabbitMQ 传输（publisher confirm）、拓扑声明、消费回执、retry/DLQ、重连、健康探针 | Core、Abstractions、Local、RabbitMQ.Client 7.3.1 |
 
 ### 已定口径（评审时确认）
 

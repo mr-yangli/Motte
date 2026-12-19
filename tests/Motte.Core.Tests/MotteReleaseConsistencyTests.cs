@@ -84,6 +84,32 @@ public sealed class MotteReleaseConsistencyTests
         Assert.Contains("Motte.AspNetCore", carriers);
     }
 
+    [Fact]
+    public void EveryEntityProjectReferencesTheQuickSqlGenerator()
+    {
+        // QuickSql 12 dropped reflection metadata; an entity project without the generator compiles fine and
+        // then fails on first ORM use with "实体 ... 不在生成事实册里". Keep the reference in every project
+        // that declares [Table] entities.
+        var src = Path.Combine(RepoRoot.FullName, "src");
+        var missing = new List<string>();
+        foreach (var project in Directory.GetFiles(src, "*.csproj", SearchOption.AllDirectories))
+        {
+            var directory = Path.GetDirectoryName(project)!;
+            var declaresEntities = Directory.GetFiles(directory, "*.cs", SearchOption.AllDirectories)
+                .Where(static path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                    && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+                .Any(static path => File.ReadAllText(path).Contains("[Table(", StringComparison.Ordinal));
+            if (declaresEntities && !File.ReadAllText(project).Contains("QuickSql.Generators", StringComparison.Ordinal))
+            {
+                missing.Add(Path.GetFileName(project));
+            }
+        }
+
+        Assert.True(
+            missing.Count == 0,
+            $"Projects declaring [Table] entities must reference QuickSql.Generators: {string.Join(", ", missing)}");
+    }
+
     private sealed record SrcProject(string Name, bool IsPackable, bool ReferencesGenerators, string Text);
 
     private static IReadOnlyList<SrcProject> PackableProjects()

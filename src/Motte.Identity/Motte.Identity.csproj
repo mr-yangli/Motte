@@ -10,9 +10,9 @@
     <ProjectReference Include="..\Motte.MultiTenancy.Abstractions\Motte.MultiTenancy.Abstractions.csproj" />
     <ProjectReference Include="..\Motte.Authorization.Abstractions\Motte.Authorization.Abstractions.csproj" />
     <ProjectReference Include="..\Motte.QuickSql\Motte.QuickSql.csproj" />
-    <PackageReference Include="QuickSql.Core" Version="11.0.0" />
+    <PackageReference Include="QuickSql.Core" Version="12.1.0" />
     <PackageReference Include="QuickId" Version="11.0.0" />
-    <PackageReference Include="QuickSql.Generators" Version="11.0.0" />
+    <PackageReference Include="QuickSql.Generators" Version="12.1.0" />
   </ItemGroup>
 
   <!-- QuickSql.Generators emits a public metadata holder with no doc comments, and generator output is not a

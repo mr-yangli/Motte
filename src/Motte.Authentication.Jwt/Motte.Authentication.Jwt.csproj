@@ -10,8 +10,8 @@
     <ProjectReference Include="..\Motte.MultiTenancy.Abstractions\Motte.MultiTenancy.Abstractions.csproj" />
     <ProjectReference Include="..\Motte.AspNetCore\Motte.AspNetCore.csproj" />
     <ProjectReference Include="..\Motte.AspNetCore.Scalar\Motte.AspNetCore.Scalar.csproj" />
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.0" />
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.1" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="11.0.1" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Motte.Generators\Motte.Generators.csproj"

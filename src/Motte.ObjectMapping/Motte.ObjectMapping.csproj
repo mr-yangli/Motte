@@ -4,7 +4,7 @@
     <Description>Explicit, strongly typed object mapping contracts for Motte.</Description>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
     <ProjectReference Include="..\Motte.Core\Motte.Core.csproj" />
   </ItemGroup>
 </Project>

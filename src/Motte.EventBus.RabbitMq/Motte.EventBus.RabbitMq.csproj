@@ -7,6 +7,6 @@
     <ProjectReference Include="..\Motte.Core\Motte.Core.csproj" />
     <ProjectReference Include="..\Motte.EventBus.Abstractions\Motte.EventBus.Abstractions.csproj" />
     <ProjectReference Include="..\Motte.EventBus.Local\Motte.EventBus.Local.csproj" />
-    <PackageReference Include="RabbitMQ.Client" Version="7.3.0" />
+    <PackageReference Include="RabbitMQ.Client" Version="7.3.1" />
   </ItemGroup>
 </Project>

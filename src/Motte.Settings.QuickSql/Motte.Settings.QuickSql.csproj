@@ -6,6 +6,11 @@
   <ItemGroup>
     <ProjectReference Include="..\Motte.Settings\Motte.Settings.csproj" />
     <ProjectReference Include="..\Motte.QuickSql\Motte.QuickSql.csproj" />
-    <PackageReference Include="QuickSql.Core" Version="11.0.0" />
+    <PackageReference Include="QuickSql.Core" Version="12.1.0" />
+    <PackageReference Include="QuickSql.Generators" Version="12.1.0" />
   </ItemGroup>
+  <!-- QuickSql 12 requires source-generated entity facts; the generated public holder has no doc comments. -->
+  <PropertyGroup>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
 </Project>

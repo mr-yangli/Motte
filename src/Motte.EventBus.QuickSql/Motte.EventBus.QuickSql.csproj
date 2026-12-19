@@ -9,5 +9,10 @@
     <ProjectReference Include="..\Motte.EventBus.Local\Motte.EventBus.Local.csproj" />
     <ProjectReference Include="..\Motte.QuickSql\Motte.QuickSql.csproj" />
     <ProjectReference Include="..\Motte.Uow\Motte.Uow.csproj" />
+    <PackageReference Include="QuickSql.Generators" Version="12.1.0" />
   </ItemGroup>
+  <!-- QuickSql 12 requires source-generated entity facts; the generated public holder has no doc comments. -->
+  <PropertyGroup>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
 </Project>

@@ -19,6 +19,8 @@ Shop.Orders/
 
 `Shop.Orders.csproj` 引 `Motte.AspNetCore`（含 HttpApi 侧）与 `Motte.QuickSql`（持久层）就够了——端点与映射是编译期生成的，不是运行时反射，而生成器就装在 `Motte.AspNetCore` 这颗包的 `analyzers/dotnet/cs/` 里，装包即生效，**不要**再写 `dotnet add package Motte.Generators`：那颗 ID 从没上架，只会得到 NU1101。只有本仓内部的工程（还有想额外带上一代生成器的宿主）才用 `<ProjectReference Include="..\Motte.Generators\Motte.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />`，因为工程引用不会像包那样自动带 analyzer。签名不合规矩时生成器给的是编译错误（`MOTTEAPI001`/`003`），不是静默少一条路由。
 
+业务模块里只要声明了 `[Table]` 实体，还要自己也引一颗 `QuickSql.Generators`（版本与本仓的 `QuickSql.*` 对齐）：QuickSql 12 起实体元数据只来自源生成器，缺这颗引用时编译能过，第一次走 ORM 才会报“实体不在生成事实册里”。它还会生成一个无 XML 注释的公共持有类型，开 `TreatWarningsAsErrors` 的工程需同时把 `CS1591` 加进 `NoWarn`。`MotteReleaseConsistencyTests` 扫 `src/` 守卫这条引用。
+
 ### 1. 模块类
 
 ```csharp
