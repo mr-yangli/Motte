@@ -9,8 +9,7 @@ using Motte.Security;
 namespace Motte.Authorization;
 
 /// <summary>
-/// Registers permission definitions, the checker, grant providers, resource authorization, and the
-/// bare-name policy provider.
+/// Registers the checker, grant providers, resource authorization, and the bare-name policy provider.
 /// </summary>
 /// <remarks>
 /// Grant providers need an <see cref="IPermissionGrantStore"/>; until the identity layer registers one, the

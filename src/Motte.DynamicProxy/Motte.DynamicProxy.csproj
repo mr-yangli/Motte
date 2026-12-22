@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Motte.DynamicProxy</PackageId>
+    <Description>Compile-time generated interface proxies and ordered interception pipeline for Motte services.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Motte.Core\Motte.Core.csproj" />
+    <ProjectReference Include="..\Motte.DynamicProxy.Generators\Motte.DynamicProxy.Generators.csproj" ReferenceOutputAssembly="false">
+      <PrivateAssets>all</PrivateAssets>
+    </ProjectReference>
+  </ItemGroup>
+  <Target Name="IncludeMotteDynamicProxyGeneratorsInPackage" BeforeTargets="_GetPackageFiles">
+    <ItemGroup>
+      <None Include="$(MSBuildProjectDirectory)\..\Motte.DynamicProxy.Generators\bin\$(Configuration)\netstandard2.0\Motte.DynamicProxy.Generators.dll"
+            Pack="true"
+            PackagePath="analyzers/dotnet/cs"
+            Visible="false" />
+    </ItemGroup>
+  </Target>
+</Project>

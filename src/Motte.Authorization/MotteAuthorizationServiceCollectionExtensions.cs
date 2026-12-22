@@ -20,8 +20,8 @@ public static class MotteAuthorizationServiceCollectionExtensions
     /// behavior for names it recognizes. A custom provider must therefore be registered before this call.
     /// </para>
     /// <para>
-    /// A bare name resolves to the requirement <see cref="MottePermissionRequirement"/>; a name no module
-    /// defines resolves to a policy that denies, because a typo in a policy must not open an endpoint.
+    /// A bare name resolves to the requirement <see cref="MottePermissionRequirement"/>; only a stored
+    /// grant satisfies it, so a typo in a policy still denies unless something explicitly granted it.
     /// </para>
     /// </remarks>
     public static IServiceCollection AddMottePermissionPolicies(this IServiceCollection services)

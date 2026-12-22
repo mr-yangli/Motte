@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -7,6 +8,10 @@ static class MotteIdentityText
 {
     /// <summary>Normalizes a name for case-insensitive uniqueness across database engines.</summary>
     internal static string Normalize(string value) => value.Trim().ToUpperInvariant();
+
+    /// <summary>Frees a soft-deleted row's unique normalized name so the name can be created again.</summary>
+    internal static string DeletedNormalizedName(long id)
+        => "~deleted:" + id.ToString(CultureInfo.InvariantCulture);
 
     internal static string RandomToken(int bytes)
     {

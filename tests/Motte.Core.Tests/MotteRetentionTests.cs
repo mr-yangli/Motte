@@ -384,7 +384,6 @@ public sealed class MotteRetentionTests : IDisposable
         before?.Invoke(services);
         services.AddMotteApplication<RetentionHostModule>();
         services.PostConfigure<Motte.AuditLogging.MotteAuditLoggingOptions>(options => options.ApplicationName = Application);
-        services.AddSingleton<IPermissionDefinitionProvider, TestPermissionDefinitionProvider>();
         services.Configure<MotteMultiTenancyOptions>(options =>
         {
             options.Tenants.Add(new TenantDefinition { Id = TenantOne.Id, Key = TenantOne.Key, Name = TenantOne.Name });
@@ -428,14 +427,6 @@ public sealed class MotteRetentionTests : IDisposable
             int batchSize,
             CancellationToken cancellationToken)
             => throw new InvalidOperationException("simulated cleanup failure");
-    }
-
-    sealed class TestPermissionDefinitionProvider : IPermissionDefinitionProvider
-    {
-        public void Define(IPermissionDefinitionContext context)
-        {
-            context.GetOrAddGroup("Docs").AddPermission("Docs.Write", "Write documents");
-        }
     }
 
     [DependsOn(

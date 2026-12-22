@@ -243,6 +243,193 @@ public sealed class MotteUserManager(
     }
 
     /// <inheritdoc />
+    public async ValueTask<MotteResult> UpdateAsync(
+        long userId,
+        string userName,
+        string? email,
+        string? displayName,
+        string? note,
+        bool isEnabled,
+        CancellationToken cancellationToken = default)
+    {
+        var name = RequireName(userName);
+        if (name is null)
+        {
+            return MotteResult.Failure(
+                new MotteError("Identity.UserNameInvalid", "A user name of at most 64 characters is required."));
+        }
+
+        var user = await db.Users.Where(candidate => candidate.Id == userId).FirstOrDefaultAsync(cancellationToken);
+        if (user is null)
+        {
+            return NotFound();
+        }
+
+        var normalized = MotteIdentityText.Normalize(name);
+        var duplicate = await FindNormalizedAsync(normalized, cancellationToken);
+        if (duplicate is not null && duplicate.Id != userId)
+        {
+            return MotteResult.Failure(DuplicateName().Error);
+        }
+
+        var wasEnabled = user.IsEnabled;
+        user.UserName = name;
+        user.NormalizedUserName = normalized;
+        user.Email = Trim(email);
+        user.DisplayName = Trim(displayName);
+        user.Note = Trim(note);
+        user.IsEnabled = isEnabled;
+        if (wasEnabled && !isEnabled)
+        {
+            user.SecurityStamp = MotteIdentityText.RandomToken(options.Value.PasswordSaltSize);
+        }
+
+        user.ConcurrencyStamp = MotteIdentityText.RandomToken(options.Value.PasswordSaltSize);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            var owner = await FindNormalizedAsync(normalized, cancellationToken);
+            if (owner is null || owner.Id == user.Id)
+            {
+                throw;
+            }
+
+            return MotteResult.Failure(DuplicateName().Error);
+        }
+
+        if (wasEnabled && !isEnabled)
+        {
+            await InvalidateSubjectAsync(userId, cancellationToken);
+        }
+
+        return MotteResult.Success();
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<MotteResult> SetRolesAsync(
+        long userId,
+        IReadOnlyCollection<string> roleNames,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(roleNames);
+        var user = await db.Users.Where(candidate => candidate.Id == userId).FirstOrDefaultAsync(cancellationToken);
+        if (user is null)
+        {
+            return NotFound();
+        }
+
+        var requestedNames = new List<string>();
+        var requestedNormalized = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var roleName in roleNames)
+        {
+            if (string.IsNullOrWhiteSpace(roleName) || roleName.Trim().Length > 64)
+            {
+                return MotteResult.Failure(
+                    new MotteError("Identity.RoleNameInvalid", "A role name of at most 64 characters is required."));
+            }
+
+            var normalized = MotteIdentityText.Normalize(roleName);
+            if (requestedNormalized.Add(normalized))
+            {
+                requestedNames.Add(roleName.Trim());
+            }
+        }
+
+        var allRoles = await db.Roles.ToListAsync(cancellationToken);
+        var byNormalized = new Dictionary<string, MotteRole>(StringComparer.Ordinal);
+        foreach (var role in allRoles)
+        {
+            byNormalized[role.NormalizedName] = role;
+        }
+
+        var targetRoleIds = new HashSet<long>();
+        foreach (var normalized in requestedNormalized)
+        {
+            if (!byNormalized.TryGetValue(normalized, out var role))
+            {
+                return MotteResult.Failure(
+                    new MotteError("Identity.RoleNotFound", $"Role '{normalized}' was not found in this scope."));
+            }
+
+            targetRoleIds.Add(role.Id);
+        }
+
+        var memberships = await db.UserRoles
+            .Where(membership => membership.UserId == userId)
+            .ToListAsync(cancellationToken);
+        var existingRoleIds = memberships.Select(static membership => membership.RoleId).ToHashSet();
+        var changed = false;
+
+        foreach (var membership in memberships)
+        {
+            if (!targetRoleIds.Contains(membership.RoleId))
+            {
+                db.UserRoles.Remove(membership);
+                changed = true;
+            }
+        }
+
+        foreach (var roleId in targetRoleIds)
+        {
+            if (existingRoleIds.Contains(roleId))
+            {
+                continue;
+            }
+
+            db.UserRoles.Add(new MotteUserRole
+            {
+                Id = ids.NextId(),
+                OwnerKey = user.OwnerKey,
+                UserId = userId,
+                RoleId = roleId,
+            });
+            changed = true;
+        }
+
+        if (!changed)
+        {
+            return MotteResult.Success();
+        }
+
+        // Membership is a permission fact, so the stamp changes and refresh sees it.
+        user.SecurityStamp = MotteIdentityText.RandomToken(options.Value.PasswordSaltSize);
+        user.ConcurrencyStamp = MotteIdentityText.RandomToken(options.Value.PasswordSaltSize);
+        await db.SaveChangesAsync(cancellationToken);
+        await InvalidateSubjectAsync(userId, cancellationToken);
+        return MotteResult.Success();
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<MotteResult> ResetPasswordAsync(
+        long userId,
+        string newPassword,
+        CancellationToken cancellationToken = default)
+    {
+        if (policy.Validate(newPassword) is { } policyFailure)
+        {
+            return MotteResult.Failure(new MotteError("Identity.PasswordRejected", policyFailure));
+        }
+
+        var user = await db.Users.Where(candidate => candidate.Id == userId).FirstOrDefaultAsync(cancellationToken);
+        if (user is null)
+        {
+            return NotFound();
+        }
+
+        user.PasswordHash = hasher.Hash(newPassword);
+        user.SecurityStamp = MotteIdentityText.RandomToken(options.Value.PasswordSaltSize);
+        user.ConcurrencyStamp = MotteIdentityText.RandomToken(options.Value.PasswordSaltSize);
+        user.AccessFailedCount = 0;
+        user.LockoutEnd = null;
+        await db.SaveChangesAsync(cancellationToken);
+        await InvalidateSubjectAsync(userId, cancellationToken);
+        return MotteResult.Success();
+    }
+
+    /// <inheritdoc />
     public async ValueTask<MotteResult> SetLockoutEndAsync(
         long userId,
         DateTime? lockoutEndUtc,
@@ -292,6 +479,19 @@ public sealed class MotteUserManager(
             return NotFound();
         }
 
+        var subject = userId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var grants = await db.PermissionGrants
+            .Where(grant => grant.ProviderName == MottePermissionProviders.User && grant.ResourceId == subject)
+            .ToListAsync(cancellationToken);
+        foreach (var grant in grants)
+        {
+            db.PermissionGrants.Remove(grant);
+        }
+
+        // Soft delete keeps the row, so the unique (OwnerKey, NormalizedUserName) index would keep the
+        // name taken forever. Park the normalized key on a per-row tombstone before the delete.
+        user.NormalizedUserName = MotteIdentityText.DeletedNormalizedName(userId);
+        await db.SaveChangesAsync(cancellationToken);
         db.Users.Remove(user);
         user.ConcurrencyStamp = MotteIdentityText.RandomToken(options.Value.PasswordSaltSize);
         await db.SaveChangesAsync(cancellationToken);

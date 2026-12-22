@@ -6,8 +6,8 @@
   <ItemGroup>
     <ProjectReference Include="..\Motte.BlobStoring\Motte.BlobStoring.csproj" />
     <ProjectReference Include="..\Motte.QuickSql\Motte.QuickSql.csproj" />
-    <PackageReference Include="QuickSql.Core" Version="12.1.0" />
-    <PackageReference Include="QuickSql.Generators" Version="12.1.0" />
+    <PackageReference Include="QuickSql.Core" />
+    <PackageReference Include="QuickSql.Generators" />
   </ItemGroup>
   <!-- QuickSql 12 requires source-generated entity facts; the generated public holder has no doc comments. -->
   <PropertyGroup>

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Motte.AspNetCore.Http;
 using Motte.AspNetCore.HttpApi;
+using Motte.DynamicProxy;
 
 namespace Motte.Authentication.Jwt;
 
@@ -25,6 +26,7 @@ namespace Motte.Authentication.Jwt;
 /// </para>
 /// </remarks>
 [MotteUnitOfWork(CommitOnRejection = true)]
+[MotteProxy]
 public interface IMotteAuthApplicationService : IApplicationService
 {
     /// <summary>Exchanges credentials for an access token and the first refresh token of a family.</summary>

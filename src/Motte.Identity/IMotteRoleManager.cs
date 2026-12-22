@@ -5,8 +5,8 @@ namespace Motte.Identity;
 /// <summary>Manages roles and the user-role memberships that carry permissions.</summary>
 /// <remarks>
 /// The role <see cref="MotteRole.Name"/> is the key used by permission grants and endpoint policies, so a
-/// static role cannot be renamed or deleted, and renaming a normal role is not offered: grants and policies
-/// would keep pointing at the old name.
+/// static role cannot be renamed or deleted. A normal role can be renamed through
+/// <see cref="UpdateNameAsync"/>, which moves its stored grants in the same save.
 /// </remarks>
 public interface IMotteRoleManager
 {
@@ -24,6 +24,18 @@ public interface IMotteRoleManager
 
     /// <summary>Deletes a role and its memberships.</summary>
     ValueTask<MotteResult> DeleteAsync(long roleId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Renames a non-static role and moves its stored role grants to the new name in the same tracked save.
+    /// </summary>
+    /// <remarks>
+    /// Existing access tokens keep the old role claim until they expire or are refreshed, the same window
+    /// membership changes already have.
+    /// </remarks>
+    ValueTask<MotteResult> UpdateNameAsync(
+        long roleId,
+        string name,
+        CancellationToken cancellationToken = default);
 
     /// <summary>Adds a user to a role.</summary>
     ValueTask<MotteResult> AddToRoleAsync(

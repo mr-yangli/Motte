@@ -18,21 +18,6 @@ public sealed class MotteAuthorizationTests
     const string Refund = "Orders.Refund";
 
     [Fact]
-    public void PermissionDefinitionManager_FlattensCatalogAndRejectsDuplicateNames()
-    {
-        var manager = new PermissionDefinitionManager([new OrdersPermissionProvider()]);
-
-        Assert.Equal([Manage, Refund], manager.GetPermissions().Select(static permission => permission.Name));
-        Assert.Equal(Manage, manager.Require(Manage));
-        Assert.Null(manager.Find("Orders.Missing"));
-        Assert.Throws<InvalidOperationException>(() => manager.Require("Orders.Missing"));
-
-        // Two modules claiming the same name would make grant rows ambiguous.
-        Assert.Throws<InvalidOperationException>(() =>
-            new PermissionDefinitionManager([new OrdersPermissionProvider(), new OrdersPermissionProvider()]));
-    }
-
-    [Fact]
     public async Task ADenialSurvivesAGrantingProviderRegisteredLast()
     {
         var store = new TestGrantStore();
@@ -89,13 +74,13 @@ public sealed class MotteAuthorizationTests
             PermissionCheckContext context,
             CancellationToken cancellationToken)
         {
-            var states = new Dictionary<string, PermissionGrantState>(StringComparer.Ordinal);
-            foreach (var name in context.PermissionNames)
-            {
-                states[name] = PermissionGrantState.Granted;
-            }
-
-            return ValueTask.FromResult<IReadOnlyDictionary<string, PermissionGrantState>>(states);
+            IReadOnlyDictionary<string, PermissionGrantState> states =
+                new Dictionary<string, PermissionGrantState>(StringComparer.Ordinal)
+                {
+                    [Manage] = PermissionGrantState.Granted,
+                    [Refund] = PermissionGrantState.Granted,
+                };
+            return ValueTask.FromResult(states);
         }
     }
 
@@ -213,7 +198,6 @@ public sealed class MotteAuthorizationTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton<IPermissionDefinitionProvider, OrdersPermissionProvider>();
         services.AddSingleton<IPermissionGrantStore>(new TestGrantStore());
         services.AddAuthorization(options => options.AddPolicy("Custom", policy => policy.RequireAuthenticatedUser()));
         services.AddMotteApplication<AuthorizationHostModule>();
@@ -229,7 +213,7 @@ public sealed class MotteAuthorizationTests
         Assert.NotNull(permission);
         Assert.Contains(permission.Requirements, static requirement => requirement is MottePermissionRequirement);
         Assert.NotNull(unknown);
-        Assert.DoesNotContain(unknown.Requirements, static requirement => requirement is MottePermissionRequirement);
+        Assert.Contains(unknown.Requirements, static requirement => requirement is MottePermissionRequirement);
         Assert.NotNull(custom);
         Assert.DoesNotContain(custom.Requirements, static requirement => requirement is MottePermissionRequirement);
         Assert.Contains(
@@ -245,7 +229,6 @@ public sealed class MotteAuthorizationTests
 
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton<IPermissionDefinitionProvider, OrdersPermissionProvider>();
         services.AddSingleton<IPermissionGrantStore>(store);
         services.AddAuthorization();
         services.AddMotteApplication<AuthorizationHostModule>();
@@ -292,7 +275,6 @@ public sealed class MotteAuthorizationTests
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddScoped<IResourceAccessEvaluator<TestOrder>, OwnerEvaluator>();
-        services.AddSingleton<IPermissionDefinitionProvider, OrdersPermissionProvider>();
         services.AddSingleton<IPermissionGrantStore>(new TestGrantStore());
         services.AddMotteApplication<AuthorizationHostModule>();
         using var provider = services.BuildServiceProvider();
@@ -313,7 +295,6 @@ public sealed class MotteAuthorizationTests
         deniedServices.AddLogging();
         deniedServices.AddScoped<IResourceAccessEvaluator<TestOrder>, OwnerEvaluator>();
         deniedServices.AddScoped<IResourceAccessEvaluator<TestOrder>, BlockedEvaluator>();
-        deniedServices.AddSingleton<IPermissionDefinitionProvider, OrdersPermissionProvider>();
         deniedServices.AddSingleton<IPermissionGrantStore>(new TestGrantStore());
         deniedServices.AddMotteApplication<AuthorizationHostModule>();
         using var deniedProvider = deniedServices.BuildServiceProvider();
@@ -476,7 +457,6 @@ public sealed class MotteAuthorizationTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton<IPermissionDefinitionProvider, OrdersPermissionProvider>();
         services.AddSingleton(store);
         services.AddMotteApplication<AuthorizationHostModule>();
         // Invoked after the module graph so an extra provider lands last in resolution order, which is the
@@ -486,15 +466,6 @@ public sealed class MotteAuthorizationTests
     }
 
     sealed record TestOrder(string OwnerId);
-
-    sealed class OrdersPermissionProvider : IPermissionDefinitionProvider
-    {
-        public void Define(IPermissionDefinitionContext context)
-        {
-            var group = context.GetOrAddGroup("Orders");
-            group.AddPermission(Manage, "Manage orders").AddChild(Refund, "Refund an order");
-        }
-    }
 
     sealed class OwnerEvaluator : IResourceAccessEvaluator<TestOrder>
     {
@@ -532,7 +503,7 @@ public sealed class MotteAuthorizationTests
                 .Where(record => record.TenantId == query.TenantId
                     && record.Provider == query.ProviderName
                     && query.ResourceIds.Contains(record.ResourceId)
-                    && query.PermissionNames.Contains(record.Permission))
+                    && (query.PermissionNames.Count == 0 || query.PermissionNames.Contains(record.Permission)))
                 .Select(record => new PermissionGrantRecord(record.Permission, record.Granted))
                 .ToArray();
             return ValueTask.FromResult<IReadOnlyList<PermissionGrantRecord>>(matches);

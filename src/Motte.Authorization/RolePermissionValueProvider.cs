@@ -4,7 +4,7 @@ namespace Motte.Authorization;
 public sealed class RolePermissionValueProvider(IPermissionGrantStore store) : IPermissionValueProvider
 {
     /// <summary>Provider name stored with role grants.</summary>
-    public const string ProviderName = "R";
+    public const string ProviderName = MottePermissionProviders.Role;
 
     /// <inheritdoc />
     public string Name => ProviderName;
@@ -14,7 +14,7 @@ public sealed class RolePermissionValueProvider(IPermissionGrantStore store) : I
         PermissionCheckContext context,
         CancellationToken cancellationToken)
     {
-        if (context.RoleNames.Count == 0 || context.PermissionNames.Count == 0)
+        if (context.RoleNames.Count == 0)
         {
             return Empty;
         }

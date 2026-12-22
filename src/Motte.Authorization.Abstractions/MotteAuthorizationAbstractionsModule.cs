@@ -8,7 +8,7 @@ namespace Motte.Authorization;
 /// Composition marker for the authorization contracts.
 /// </summary>
 /// <remarks>
-/// Definitions, checkers, and resource evaluators are contracts only. Policy provider and handler
+/// Checkers, grant providers, and resource evaluators are contracts only. Policy provider and handler
 /// registration lives in <c>Motte.Authorization</c>, which is the module that also depends on identity
 /// data and caching.
 /// </remarks>

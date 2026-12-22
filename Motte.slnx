@@ -43,6 +43,8 @@
     <Project Path="src/Motte.EventBus.QuickSql/Motte.EventBus.QuickSql.csproj" />
     <Project Path="src/Motte.EventBus.RabbitMq/Motte.EventBus.RabbitMq.csproj" />
     <Project Path="src/Motte.Generators/Motte.Generators.csproj" />
+    <Project Path="src/Motte.DynamicProxy.Generators/Motte.DynamicProxy.Generators.csproj" />
+    <Project Path="src/Motte.DynamicProxy/Motte.DynamicProxy.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Motte.Core.Tests/Motte.Core.Tests.csproj" />

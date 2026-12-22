@@ -52,6 +52,31 @@ public interface IMotteUserManager
         bool isEnabled,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Updates the editable identity fields of an account.</summary>
+    /// <remarks>Runs as a tracked read-and-save on the user row so only changed columns are written.</remarks>
+    ValueTask<MotteResult> UpdateAsync(
+        long userId,
+        string userName,
+        string? email,
+        string? displayName,
+        string? note,
+        bool isEnabled,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Replaces the roles a user belongs to with the supplied set of role names.</summary>
+    /// <remarks>Runs as tracked reads and writes inside the current tenant; unknown role names fail before any change.</remarks>
+    ValueTask<MotteResult> SetRolesAsync(
+        long userId,
+        IReadOnlyCollection<string> roleNames,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Sets a new password without the current one, for an administrator-managed reset.</summary>
+    /// <remarks>Validates the new password against policy, rotates the security stamp, and clears lockout state.</remarks>
+    ValueTask<MotteResult> ResetPasswordAsync(
+        long userId,
+        string newPassword,
+        CancellationToken cancellationToken = default);
+
     /// <summary>Clears or sets a lockout.</summary>
     ValueTask<MotteResult> SetLockoutEndAsync(
         long userId,

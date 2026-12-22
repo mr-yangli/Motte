@@ -6,15 +6,16 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0">
+    <!-- Roslyn tests run on 5.13 while shipped generators compile against the SDK 11.0.101 compiler (5.12). -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" VersionOverride="5.13.0">
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
-    <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
-    <PackageReference Include="xunit.v3" Version="4.0.4" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="xunit.v3" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Motte.Generators\Motte.Generators.csproj"
-                      OutputItemType="Analyzer" />
+    <ProjectReference Include="..\..\src\Motte.Generators\Motte.Generators.csproj" OutputItemType="Analyzer" />
+    <ProjectReference Include="..\..\src\Motte.DynamicProxy.Generators\Motte.DynamicProxy.Generators.csproj" OutputItemType="Analyzer" />
     <ProjectReference Include="..\..\src\Motte.Core\Motte.Core.csproj" />
     <ProjectReference Include="..\..\src\Motte.Validation\Motte.Validation.csproj" />
     <ProjectReference Include="..\..\src\Motte.ObjectMapping\Motte.ObjectMapping.csproj" />
@@ -44,6 +45,7 @@
     <ProjectReference Include="..\..\src\Motte.Authorization\Motte.Authorization.csproj" />
     <ProjectReference Include="..\..\src\Motte.Identity\Motte.Identity.csproj" />
     <ProjectReference Include="..\..\src\Motte.Authentication.Jwt\Motte.Authentication.Jwt.csproj" />
+    <ProjectReference Include="..\..\src\Motte.DynamicProxy\Motte.DynamicProxy.csproj" />
     <ProjectReference Include="..\..\src\Motte.BlobStoring\Motte.BlobStoring.csproj" />
     <ProjectReference Include="..\..\src\Motte.BlobStoring.QuickSql\Motte.BlobStoring.QuickSql.csproj" />
   </ItemGroup>
@@ -54,21 +56,19 @@
 
   <ItemGroup>
     <!-- Tenant isolation has to be proven against a live database, not a mock of the ORM. -->
-    <PackageReference Include="QuickSql.Providers.Sqlite" Version="12.1.0" />
-    <PackageReference Include="QuickSql.Providers.PostgreSql" Version="12.1.0" />
-    <PackageReference Include="QuickSql.Providers.MySql" Version="12.1.0" />
-    <PackageReference Include="QuickSql.Providers.Xugu" Version="12.1.0" />
-    <PackageReference Include="QuickSql.Providers.OceanBase" Version="12.1.0" />
+    <PackageReference Include="QuickSql.Providers.Sqlite" />
+    <PackageReference Include="QuickSql.Providers.PostgreSql" />
+    <PackageReference Include="QuickSql.Providers.MySql" />
+    <PackageReference Include="QuickSql.Providers.Xugu" />
+    <PackageReference Include="QuickSql.Providers.OceanBase" />
     <!-- QuickSql loads drivers by assembly name at run time, so the ADO assemblies must be in the output;
          the vendor DLL goes under drivers/. Same versions the QuickSql test book pins, so a difference seen
          here is Motte’s behaviour rather than a driver mismatch. -->
-    <PackageReference Include="Npgsql" Version="11.0.0" />
-    <PackageReference Include="MySqlConnector" Version="3.0.0" />
-    <None Include="..\..\..\sql\src\QuickSql.Providers.Xugu\Driver\XuguClient.dll"
-          Link="drivers\XuguClient.dll" CopyToOutputDirectory="PreserveNewest"
-          Condition="Exists('..\..\..\sql\src\QuickSql.Providers.Xugu\Driver\XuguClient.dll')" />
-    <PackageReference Include="QuickId" Version="11.0.0" />
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.1" />
-    <PackageReference Include="QuickSql.Generators" Version="12.1.0" />
+    <PackageReference Include="Npgsql" />
+    <PackageReference Include="MySqlConnector" />
+    <None Include="..\..\..\sql\src\QuickSql.Providers.Xugu\Driver\XuguClient.dll" Link="drivers\XuguClient.dll" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\..\..\sql\src\QuickSql.Providers.Xugu\Driver\XuguClient.dll')" />
+    <PackageReference Include="QuickId" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="QuickSql.Generators" />
   </ItemGroup>
 </Project>

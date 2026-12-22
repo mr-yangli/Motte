@@ -4,7 +4,7 @@ namespace Motte.Authorization;
 public sealed class UserPermissionValueProvider(IPermissionGrantStore store) : IPermissionValueProvider
 {
     /// <summary>Provider name stored with per-user grants.</summary>
-    public const string ProviderName = "U";
+    public const string ProviderName = MottePermissionProviders.User;
 
     /// <inheritdoc />
     public string Name => ProviderName;
@@ -15,8 +15,7 @@ public sealed class UserPermissionValueProvider(IPermissionGrantStore store) : I
         CancellationToken cancellationToken)
     {
         if (context.User is not { IsAuthenticated: true } user
-            || user.Id is not { } userId
-            || context.PermissionNames.Count == 0)
+            || user.Id is not { } userId)
         {
             return Empty;
         }

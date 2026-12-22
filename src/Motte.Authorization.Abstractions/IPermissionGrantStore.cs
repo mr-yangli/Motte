@@ -2,9 +2,9 @@ namespace Motte.Authorization;
 
 /// <summary>Reads stored permission grants, implemented by the identity persistence layer.</summary>
 /// <remarks>
-/// The query is batched deliberately: a permission check runs on many endpoints, and a store that ignored
-/// <see cref="PermissionGrantQuery.PermissionNames"/> would load every grant row on each request. Keeping
-/// the contract here lets identity supply the data without referencing the policy engine.
+/// A permission check resolves every grant the subject holds, so an empty
+/// <see cref="PermissionGrantQuery.PermissionNames"/> means "all permissions" for the queried resources.
+/// Keeping the contract here lets identity supply the data without referencing the policy engine.
 /// </remarks>
 public interface IPermissionGrantStore
 {

@@ -16,8 +16,7 @@ public sealed class MotteResourceAuthorizationService(
     IServiceProvider services,
     IMottePermissionChecker checker,
     ICurrentUser currentUser,
-    ICurrentTenant currentTenant,
-    IPermissionDefinitionManager definitions) : IMotteResourceAuthorizationService
+    ICurrentTenant currentTenant) : IMotteResourceAuthorizationService
 {
     /// <inheritdoc />
     public async ValueTask<ResourceAccessDecision> AuthorizeAsync<TResource>(
@@ -27,7 +26,7 @@ public sealed class MotteResourceAuthorizationService(
         where TResource : class
     {
         ArgumentNullException.ThrowIfNull(resource);
-        definitions.Require(permission);
+        ArgumentException.ThrowIfNullOrWhiteSpace(permission);
         var context = new ResourceAccessContext(permission, currentUser, currentTenant, checker);
         var allowed = false;
 

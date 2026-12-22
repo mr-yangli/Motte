@@ -62,7 +62,7 @@ public sealed class MotteReleaseConsistencyTests
             .Order(StringComparer.Ordinal)
             .ToArray();
 
-        Assert.Equal(new[] { "Motte.Generators", "Motte.Sample" }, unshipped);
+        Assert.Equal(new[] { "Motte.DynamicProxy.Generators", "Motte.Generators", "Motte.Sample" }, unshipped);
     }
 
     [Fact]
@@ -82,6 +82,7 @@ public sealed class MotteReleaseConsistencyTests
         Assert.False(carriers.Length == 0, "No packable project packs Motte.Generators into analyzers/dotnet/cs;"
             + " every consumer would silently stop generating endpoints (verified by MOTTEAPI001 in a scratch app).");
         Assert.Contains("Motte.AspNetCore", carriers);
+        Assert.Contains("Motte.DynamicProxy", carriers);
     }
 
     [Fact]
@@ -122,7 +123,8 @@ public sealed class MotteReleaseConsistencyTests
                 return new SrcProject(
                     Path.GetFileNameWithoutExtension(path),
                     !text.Contains("<IsPackable>false", StringComparison.OrdinalIgnoreCase),
-                    text.Contains("Motte.Generators.csproj", StringComparison.Ordinal),
+                    text.Contains("Motte.Generators.csproj", StringComparison.Ordinal)
+                        || text.Contains("Motte.DynamicProxy.Generators.csproj", StringComparison.Ordinal),
                     text);
             })
             .OrderBy(static project => project.Name, StringComparer.Ordinal)

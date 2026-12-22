@@ -1,6 +1,6 @@
 # Motte 模块化单体框架架构设计
 
-> 状态：架构持续演进；当前已实现 `Motte.Core` 模块骨架、Options 启动校验、基础错误/结果契约、`Motte.AspNetCore` 统一 HTTP envelope/全局异常处理、编译期动态 API endpoint 生成及其验证管线、可选 endpoint JSON 载荷加解密、模块化 OpenAPI/Scalar 集成、当前用户抽象与 correlation id、多租户解析与隔离、缓存抽象（provider 由宿主接入，框架不内置实现）、权限策略/资源授权与显式执行主体、`Motte.Identity` 的用户/角色/权限授予/refresh token 数据与服务（PBKDF2-SHA256 可升级散列、锁定与禁用、单次轮换与重放撤销）、`Motte.Authentication.Jwt` 的签发/Bearer 校验/登录刷新登出端点、QuickSql 上的显式工作单元/事务边界、与 UoW 同事务提交的 QuickSql 幂等存储、受控跨租户数据 scope、QuickRedis 共享缓存 provider（跨实例权限失效）、四类记录的审计系统与 `UseMotteAuditLogging()` 中间件、§3.4 的约定注册扫描、以及带覆盖链与敏感掩码的 `Motte.Settings`。其余能力仍待实现。
+> 状态：架构持续演进；当前已实现 `Motte.Core` 模块骨架、Options 启动校验、基础错误/结果契约、`Motte.AspNetCore` 统一 HTTP envelope/全局异常处理、编译期动态 API endpoint 生成及其验证管线、可选 endpoint JSON 载荷加解密、模块化 OpenAPI/Scalar 集成、当前用户抽象与 correlation id、多租户解析与隔离、缓存抽象（provider 由宿主接入，框架不内置实现）、权限策略/资源授权与显式执行主体、`Motte.Identity` 的用户/角色/权限授予/refresh token 数据与服务（PBKDF2-SHA256 可升级散列、锁定与禁用、单次轮换与重放撤销）、`Motte.Authentication.Jwt` 的签发/Bearer 校验/登录刷新登出端点、`Motte.DynamicProxy` 的编译期接口代理与拦截器管线、QuickSql 上的显式工作单元/事务边界、与 UoW 同事务提交的 QuickSql 幂等存储、受控跨租户数据 scope、QuickRedis 共享缓存 provider（跨实例权限失效）、四类记录的审计系统与 `UseMotteAuditLogging()` 中间件、§3.4 的约定注册扫描、以及带覆盖链与敏感掩码的 `Motte.Settings`。其余能力仍待实现。
 > 项目名称：Motte；框架模块、程序集和 NuGet 包统一使用 `Motte.*` 前缀。
 > 目标运行时：.NET 11，框架运行时项目以 `net11.0` 为基线。
 
@@ -128,7 +128,7 @@ RabbitMQ、身份模块、对象存储 provider、框架本身都应作为**新�
 
 - 模块类（`MotteModule` 派生）与 `[DependsOn]` 图。
 - 仓储：接口 `IOrderRepository` → 实现 `OrderRepository`（按接口名去 `I` 前缀匹配）；聚合根通用仓储一次性注册开放泛型。
-- 领域事件 handler（`IMotteDomainEventHandler<TEvent>`）、权限定义 provider、授权值 provider、资源规则 evaluator、
+- 领域事件 handler（`IMotteDomainEventHandler<TEvent>`）、授权值 provider、资源规则 evaluator、
   租户解析 contributor、种子 contributor、schema contributor、审计 contributor 等 `IEnumerable<TContract>` 消费的实现集合。
 - 模块自己的 typed `DbContext`（默认 Scoped）。
 
@@ -239,7 +239,7 @@ framework/
 - 保留独立的 `Motte.Security` 公共安全模块；它定义 `ICurrentUser` 等跨身份、认证和授权使用的安全抽象，不替代这些具体模块。
 - `Motte.Identity` 是框架自有的用户/角色/凭证模块，不是 ASP.NET Core Identity，也不依赖 `Microsoft.AspNetCore.Identity`。
 - 多租户分为无 Web/ORM 依赖的 `MultiTenancy.Abstractions` 与实现模块；HTTP 请求解析放在通用 `Motte.AspNetCore`，QuickSql 的租户过滤和连接路由由 `Motte.QuickSql` 接入，不另拆仅供单一 Host 使用的 provider 包。
-- `Motte.Generators` 是构建期 analyzer，不是运行时模块，也不单独成包：它随需要它的包（`Motte.AspNetCore`、`Motte.ObjectMapping.Mapperly`）落到 `analyzers/dotnet/cs/`；各项目只启用自己用到的生成器功能。
+- `Motte.Generators` 是构建期 analyzer，不是运行时模块，也不单独成包：它随需要它的包（`Motte.AspNetCore`、`Motte.ObjectMapping.Mapperly`）落到 `analyzers/dotnet/cs/`；各项目只启用自己用到的生成器功能。`Motte.DynamicProxy` 使用独立分析器 `Motte.DynamicProxy.Generators`，只随该包分发，避免与另外两颗包携带的 `Motte.Generators` 重名重复加载。`Motte.Authentication.Jwt` 自身以 analyzer 引用这两个生成器，把 endpoint 与 `[MotteProxy]` 接口的代理编进包内。
 - provider 包仅在启用对应 provider 时引用；不要以 `Infrastructure` 或 `Common` 作为所有实现项目的兜底命名。
 
 这些是逻辑模块边界，不要求 v1 就发布二十多个 NuGet 包。可以先少量程序集承载多个模块，待依赖稳定后再按同一命名约定拆包。
@@ -247,8 +247,8 @@ framework/
 | 模块/项目名 | 负责内容 | 直接框架依赖 |
 |---|---|---|
 | `Motte.Core` | 模块发现/生命周期、DI 注册、时钟、ID、基础异常 | .NET 11 / Microsoft DI |
-| `Motte.Generators` | 按 consumer 启用模块清单、代理、映射、校验和 endpoint 生成；仅编译期运行 | Roslyn analyzer APIs |
-| `Motte.DynamicProxy` | 拦截器契约和 DI 服务代理；UoW、验证、审计等拦截器显式注册 | Core |
+| `Motte.Generators` | 按 consumer 启用模块清单、映射、校验和 endpoint 生成；仅编译期运行 | Roslyn analyzer APIs |
+| `Motte.DynamicProxy` | `[MotteProxy]` 编译期接口代理、拦截器契约与有序管线；拦截器由宿主显式注册与排序；独立代理分析器随包分发 | Core |
 | `Motte.Ddd.Domain.Shared` | 稳定常量、枚举、权限/设置定义、共享值类型 | Core |
 | `Motte.Ddd.Domain` | 聚合、领域规则、仓储契约、本地领域事件 | Domain.Shared、EventBus.Abstractions |
 | `Motte.Ddd.Application.Contracts` | 应用服务契约、DTO、权限与 HTTP endpoint metadata | Domain.Shared、Authorization.Abstractions、HttpApi.Abstractions |
@@ -298,7 +298,7 @@ BackgroundJobs.QuickSql -> BackgroundJobs.QuickJob + QuickSql
 
 不要建立没有实际用例的通用层：本方案不单独提供租户 Features、通用分布式锁、Castle runtime proxy 或 AWS/S3 provider。多实例后台任务通过 QuickJob 的持久 Store/claim lease 与幂等约束处理；若将来出现无法由这些能力满足的跨模块锁需求，再单独评估锁抽象。
 
-动态代理默认由编译期生成接口代理；拦截器由 DI 显式注册和排序。生成器对不支持的签名给出编译诊断，不静默回退到运行时反射代理；代理只覆盖框架 DI 注册的服务，不代理手动 `new` 的对象或领域实体。动态代理不负责生成 HTTP endpoint。依赖注入只采用构造函数注入，v1 不增加属性注入。
+动态代理默认由编译期生成接口代理：`[MotteProxy]` 标记接口后，随 `Motte.DynamicProxy` 包分发的 `Motte.DynamicProxy.Generators` 在接口所在程序集生成 `{去掉前导 I 的接口名}Proxy.Create(target, services, params IMotteProxyInterceptor[])` 工厂，拦截器由宿主显式注册并按传入顺序从外到内执行。支持 `Task` / `Task<T>` / `ValueTask` / `ValueTask<T>` / 同步返回值 / `void`；泛型、嵌套或 file-local 接口、属性/事件、泛型方法、`ref`/`out`/`in` 参数、ref 返回与 ref struct/指针类型以 `MOTTEPROXY001`/`MOTTEPROXY002` 编译诊断拒绝，不静默回退到运行时反射代理；代理只覆盖框架 DI 注册的服务，不代理手动 `new` 的对象或领域实体。动态代理不负责生成 HTTP endpoint。依赖注入只采用构造函数注入，v1 不增加属性注入。
 
 ### 4.2 发布口径
 
@@ -572,7 +572,7 @@ public override void ConfigureServices(MotteModuleContext context)
 | `Motte.Uow` / `Motte.QuickSql` | `framework/architecture/domain-driven-design/unit-of-work` | 作用域、事务传播、失败不掩盖原始异常 | ABP 建在 EF Core 上；QuickSql 是 session-pinned 事务，跨 async 帧语义不同 |
 | `Motte.Data`（过滤/软删/种子） | `framework/infrastructure/data-filtering`、`framework/infrastructure/data-seeding` | 过滤器与软删契约、种子幂等与"只跑一次"的区分 | 租户过滤器 mandatory、不可禁用（ABP 的 MultiTenancy 过滤可关） |
 | `Motte.Security` | `framework/fundamentals/current-user` | 只读已认证 identity 的纪律 | 不引 ABP Security 包，`ICurrentUser` 不查用户库 |
-| `Motte.Authorization[.Abstractions]` | `framework/fundamentals/authorization`、`authorization/resource-based-authorization`、`modules/permission-management` | 权限定义/分组/层级、policy provider、值 provider 分档、资源级授权 | 不做 feature/edition；管理员绕过必须显式且留审计事件 |
+| `Motte.Authorization[.Abstractions]` | `framework/fundamentals/authorization`、`authorization/resource-based-authorization`、`modules/permission-management` | policy provider、值 provider 分档、资源级授权 | 不做 feature/edition；管理员绕过必须显式且留审计事件 |
 | `Motte.MultiTenancy[.Abstractions]` | `framework/architecture/multi-tenancy`、`modules/tenant-management` | 解析优先级、成员校验、共享库/独立库混合策略 | 不借 ABP 租户 Features 系统 |
 | `Motte.Identity` | `modules/identity`、`modules/account` | 用户/角色/授予/锁定/安全戳的字段与状态机 | **不依赖 ASP.NET Core Identity**（ABP 依赖）；散列用 PBKDF2 |
 | `Motte.Authentication.Jwt` | `modules/openiddict`、`modules/identity-server`（仅对照） | token 生命周期与撤销思路 | 不做完整 OAuth Authorization Server，不引 OpenIddict |
@@ -746,11 +746,11 @@ if (app.Environment.IsDevelopment())
 
 ### 7.2 Permission 模块
 
-模块注册稳定权限定义（名称、描述、父级、默认值）；用户、角色、租户的授权判定通过统一授权服务。`Motte.Authorization.Abstractions` 定义策略/requirements 和资源授权契约；`Motte.Authorization` 实现 permission policy provider/handlers，并注册到标准 ASP.NET Core Authorization。动态 endpoint 把 policy name 作为 metadata，由 policy provider/handler 查询缓存/存储并执行身份、权限与租户成员关系检查；不额外拆 `Motte.AspNetCore.Authorization`。
+权限名由宿主或业务模块自行约定并写入授权行，不要求代码侧预注册权限目录；用户、角色、租户的授权判定通过统一授权服务。`Motte.Authorization.Abstractions` 定义策略/requirements 和资源授权契约；`Motte.Authorization` 实现 permission policy provider/handlers，并注册到标准 ASP.NET Core Authorization。动态 endpoint 把 policy name 作为 metadata，由 policy provider/handler 查询缓存/存储并执行身份、权限与租户成员关系检查；不额外拆 `Motte.AspNetCore.Authorization`。
 
 endpoint policy 适合在进入应用服务前验证通用权限；需要判断用户是否能访问某个具体订单/文件等资源时，应用服务必须先加载资源，再调用资源授权服务执行 resource-based authorization。不能仅凭 endpoint 上的 policy metadata 推断资源所有权已验证。
 
-当前实现中，模块通过 `IPermissionDefinitionProvider` 贡献权限目录，`PermissionDefinitionManager` 冻结目录并对重复名称报错；role/user value provider 批量查询 `IPermissionGrantStore`，显式拒绝覆盖任何授权——**并且与 provider 顺序无关**：检查器先分别收集 grant 与 denial 再相减。原先按 provider 顺序即时加减，等于把“拒绝绝对”交给注册顺序决定；约定扫描按类型名排序后，宿主自己加的 provider 很容易排在 user provider 之后，把一条单用户拒绝悄悄改回授予。未注册 grant store 时默认拒绝。`AddMottePermissionPolicies()` 包装已有 policy provider，把裸权限名解析为 policy 并注册 scoped handler；显式注册的同名 policy 优先。
+当前实现中，权限名无需预先声明：policy provider 把任意裸权限名解析为 requirement，role/user value provider 查询 `IPermissionGrantStore` 中该主体的全部授权行，显式拒绝覆盖任何授权——**并且与 provider 顺序无关**：检查器先分别收集 grant 与 denial 再相减。原先按 provider 顺序即时加减，等于把“拒绝绝对”交给注册顺序决定；约定扫描按类型名排序后，宿主自己加的 provider 很容易排在 user provider 之后，把一条单用户拒绝悄悄改回授予。未注册 grant store 时默认拒绝；没有对应授权行的权限名（包括 policy 拼写错误）自然拒绝。`AddMottePermissionPolicies()` 包装已有 policy provider，把裸权限名解析为 policy 并注册 scoped handler；显式注册的同名 policy 优先。
 
 有效权限集按主体与租户缓存，键形如 `authz:grants:e{state}:t{tenant}:u{subject}`：`state` 是**两颗计数器的折叠值**——`authz:epoch:t{tenant}` 里的每租户一代，加上 `authz:gen:u{subject}` 里的每主体一代，都用 `HINCRBY` 原子推进（计数器与 JSON 信封值在 Redis 上不是同一种表示，走 `IncrementAsync` 再按信封读会在共享 provider 上直接读失败）。失效的顺序是**先推进代数、再按模式删除**：一个在撤销之前就开始计算的权限集，写回时落在已经作废的命名空间里，读者看不见它——这一点必须靠代际而不是靠“删除”来实现，因为删除挡不住迟到的写回。检查器每轮读一次 `state`，把同一个值同时用于读和写，所以“写完被淘汰”是确定行为而不是时序运气。**为什么需要第二颗计数器**：只按租户计代时，`InvalidateUserAsync` 能推进的只是调用方环境租户的那一代，而它要退役的主体条目分布在所有租户里——从宿主作用域或跨租户会话里撤销一个主体，租户 7 的代纹丝不动，那次在撤销之前就开始的求值就会把旧答案写回读者仍在用的键上，一路活到缓存到期。主体自己的代才是它的每一条键（不论落在哪个租户）都会读的计数器；代价是每次鉴权首次求值多读一颗哈希字段，且换主体不再顺带作废整租户（这正是想要的收窄）。租户级失效仍只推进 `authz:epoch:t{tenant}`：它一次改变该租户所有主体的 `state`。`InvalidateAllAsync` 走整片清理（代数一并归零），其残留窗口是同一次清理进行中的迟到写回，这是有意接受的边界而不是遗漏。
 
@@ -1048,7 +1048,7 @@ URL 的查询串在写库前逐值过脱敏器（`?refreshToken=…` 变 `?refre
 
 下面各条是**启用后**才生效的约束，保留在此作为预留口径：
 
-建议生成器承担应用服务 endpoint、权限定义、模块静态清单和需要时的序列化 metadata，并在编译期给出诊断。运行时代码使用生成的强类型委托/注册表，不要求动态代码生成。
+建议生成器承担应用服务 endpoint、权限元数据、模块静态清单和需要时的序列化 metadata，并在编译期给出诊断。运行时代码使用生成的强类型委托/注册表，不要求动态代码生成。
 
 QuickSql 已有实体源生成器与 AOT-safe 注册入口，但其文档给出的 G1-only 模式有适用限制（例如 Fluent 配置、动态驱动发现、部分投影/导航功能并不全在同一 AOT profile）。因此：
 

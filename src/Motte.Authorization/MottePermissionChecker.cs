@@ -4,13 +4,13 @@ using Motte.Security;
 namespace Motte.Authorization;
 
 /// <summary>
-/// Resolves what the ambient subject may do, combining the defined catalog with the registered providers.
+/// Resolves what the ambient subject may do from the registered permission value providers.
 /// </summary>
 /// <remarks>
 /// <para>
-/// An unknown permission name is not granted. Failing closed keeps a typo in a policy from turning into
-/// access, and <see cref="IPermissionDefinitionManager.Require"/> is available when a host wants the
-/// mistake to be loud instead.
+/// Permission names are not predeclared: every grant stored for the subject is resolved, and a name that
+/// no provider granted (including a typo in a policy) is denied. Failing closed keeps an unknown name from
+/// turning into access without requiring a code-side catalog.
 /// </para>
 /// <para>
 /// The checker is scoped and remembers the resolved set for its scope, so repeated questions in one request
@@ -20,7 +20,6 @@ namespace Motte.Authorization;
 /// </para>
 /// </remarks>
 public sealed class MottePermissionChecker(
-    IPermissionDefinitionManager definitions,
     IEnumerable<IPermissionValueProvider> providers,
     ICurrentUser currentUser,
     ICurrentTenant currentTenant,
@@ -117,23 +116,16 @@ public sealed class MottePermissionChecker(
             }
         }
 
-        // The whole defined catalog is evaluated once per subject so the cached answer does not depend
-        // on which names an individual request happened to ask about.
-        var defined = definitions.GetPermissions();
-        var names = new string[defined.Count];
-        for (var index = 0; index < defined.Count; index++)
-        {
-            names[index] = defined[index].Name;
-        }
-
+        // Every grant the subject holds is resolved once, so the cached answer does not depend on which
+        // names an individual request happened to ask about.
         var granted = new HashSet<string>(StringComparer.Ordinal);
-        if (_providers.Length > 0 && names.Length > 0)
+        if (_providers.Length > 0)
         {
             var context = new PermissionCheckContext(
                 currentUser,
                 currentTenant,
                 MotteRoleNames.Read(currentUser),
-                names);
+                []);
 
             // Two passes, then subtract. Applying the states in provider order made a denial only absolute
             // when the denying provider happened to run last, which is registration order — and with the

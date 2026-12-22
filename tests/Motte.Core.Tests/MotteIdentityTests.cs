@@ -313,15 +313,22 @@ public sealed class MotteIdentityTests : IDisposable
     {
         await using var scope = CreateScope(TenantOne);
         var created = await scope.User.CreateAsync("ada", "Password1234");
+        var subject = created.Value.Id.ToString(CultureInfo.InvariantCulture);
+        Assert.True((await scope.Grants.SetAsync("U", subject, ["Docs.Write"], isGranted: true)).IsSuccess);
 
         Assert.True((await scope.User.DeleteAsync(created.Value.Id)).IsSuccess);
         Assert.Null(await scope.User.FindByNameAsync("ada"));
         Assert.Empty(await scope.User.ListAsync(10));
+        Assert.Empty(await scope.Grants.GetGrantedAsync("U", subject));
 
         var survivors = await scope.QueryAsync(async orm => await orm.Select<MotteUser>()
             .IgnoreQueryFilter<Data.ISoftDelete>()
             .ToListAsync());
         Assert.Single(survivors);
+
+        var recreated = await scope.User.CreateAsync("ada", "Password1234");
+        Assert.True(recreated.IsSuccess);
+        Assert.NotEqual(created.Value.Id, recreated.Value.Id);
     }
 
     [Fact]
@@ -342,8 +349,13 @@ public sealed class MotteIdentityTests : IDisposable
         Assert.Empty(await scope.Roles.GetRoleNamesAsync(user.Id));
 
         var normal = (await scope.Roles.CreateAsync("editors")).Value;
+        Assert.True((await scope.Grants.SetAsync("R", "editors", ["Docs.Write"], isGranted: true)).IsSuccess);
         Assert.True((await scope.Roles.DeleteAsync(normal.Id)).IsSuccess);
         Assert.Null(await scope.Roles.FindByNameAsync("editors"));
+        Assert.Empty(await scope.Grants.GetGrantedAsync("R", "editors"));
+        var recreatedRole = await scope.Roles.CreateAsync("editors");
+        Assert.True(recreatedRole.IsSuccess);
+        Assert.NotEqual(normal.Id, recreatedRole.Value.Id);
     }
 
     [Fact]
@@ -753,7 +765,6 @@ public sealed class MotteIdentityTests : IDisposable
     {
         services.AddSingleton<TimeProvider>(_clock);
         services.AddMotteApplication<IdentityHostModule>();
-        services.AddSingleton<IPermissionDefinitionProvider, TestPermissionDefinitionProvider>();
         services.Configure<MotteIdentityOptions>(options =>
         {
             options.PasswordIterations = 1_000;
@@ -836,16 +847,6 @@ public sealed class MotteIdentityTests : IDisposable
             tenantScope.Dispose();
             inner.Dispose();
             return ValueTask.CompletedTask;
-        }
-    }
-
-    sealed class TestPermissionDefinitionProvider : IPermissionDefinitionProvider
-    {
-        public void Define(IPermissionDefinitionContext context)
-        {
-            var docs = context.GetOrAddGroup("Docs");
-            docs.AddPermission("Docs.Write", "Write documents");
-            docs.AddPermission("Docs.Delete", "Delete documents");
         }
     }
 

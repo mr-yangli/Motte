@@ -1,17 +1,20 @@
 using System.Security.Cryptography;
-using Microsoft.Extensions.Options;
-
-using Motte.Conventions;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Motte.Conventions;
 
 namespace Motte.Identity;
 
 /// <inheritdoc />
 [MotteRegisterServices(ServiceLifetime.Singleton)]
-public sealed class MottePasswordHasher(IOptions<MotteIdentityOptions> options) : IMottePasswordHasher
+public sealed class MottePasswordHasher(
+    IOptions<MotteIdentityOptions> options
+)
+    : IMottePasswordHasher
 {
     const string Scheme = "pbkdf2-sha256";
     const int Version = 1;
+
     // The widest ranges Hash was ever allowed to produce, not the current ones: a row written under an
     // older, wider policy must stay verifiable.
     const int MinimumIterations = 1_000;
@@ -34,7 +37,9 @@ public sealed class MottePasswordHasher(IOptions<MotteIdentityOptions> options) 
     public string DummyHash => _dummyHash ??= Hash("motte-timing-equalization");
 
     /// <summary>Hashes a password with the configured version and iteration count, embedding both so an upgrade is detectable at verify time.</summary>
-    public string Hash(string password)
+    public string Hash(
+        string password
+    )
     {
         ArgumentException.ThrowIfNullOrEmpty(password);
         var settings = options.Value;
@@ -44,12 +49,14 @@ public sealed class MottePasswordHasher(IOptions<MotteIdentityOptions> options) 
             salt,
             settings.PasswordIterations,
             System.Security.Cryptography.HashAlgorithmName.SHA256,
-            settings.PasswordKeySize);
+            settings.PasswordKeySize
+        );
         try
         {
             return string.Create(
                 System.Globalization.CultureInfo.InvariantCulture,
-                $"{Scheme};{Version};{settings.PasswordIterations};{Convert.ToBase64String(salt)};{Convert.ToBase64String(digest)}");
+                $"{Scheme};{Version};{settings.PasswordIterations};{Convert.ToBase64String(salt)};{Convert.ToBase64String(digest)}"
+            );
         }
         finally
         {
@@ -58,7 +65,10 @@ public sealed class MottePasswordHasher(IOptions<MotteIdentityOptions> options) 
     }
 
     /// <summary>Checks a password against a stored digest, reporting whether the stored form should be upgraded. Comparison is constant-time over the digest.</summary>
-    public MottePasswordVerifyResult Verify(string password, string storedHash)
+    public MottePasswordVerifyResult Verify(
+        string password,
+        string storedHash
+    )
     {
         if (string.IsNullOrEmpty(password) || string.IsNullOrWhiteSpace(storedHash))
         {
@@ -72,10 +82,22 @@ public sealed class MottePasswordHasher(IOptions<MotteIdentityOptions> options) 
             return MottePasswordVerifyResult.Failure;
         }
 
-        if (!int.TryParse(segments[1], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var version)
+        if (
+            !int.TryParse(
+                segments[1],
+                System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out var version
+            )
             || version != Version
-            || !int.TryParse(segments[2], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var iterations)
-            || iterations < 1)
+            || !int.TryParse(
+                segments[2],
+                System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out var iterations
+            )
+            || iterations < 1
+        )
         {
             return MottePasswordVerifyResult.Failure;
         }
@@ -97,14 +119,22 @@ public sealed class MottePasswordHasher(IOptions<MotteIdentityOptions> options) 
         // such a row; a one-byte digest verified one guess in 256; and an unbounded iteration count turns
         // one sign-in into as much CPU as the row names. Only a corrupted or imported row has these shapes:
         // Hash never writes them, which is exactly why nothing else would ever notice.
-        if (salt.Length is < MinimumSaltSize or > MaximumSaltSize
+        if (
+            salt.Length is < MinimumSaltSize or > MaximumSaltSize
             || expected.Length is < MinimumKeySize or > MaximumKeySize
-            || iterations is < MinimumIterations or > MotteIdentityOptions.MaximumPasswordIterations)
+            || iterations is < MinimumIterations or > MotteIdentityOptions.MaximumPasswordIterations
+        )
         {
             return MottePasswordVerifyResult.Failure;
         }
 
-        var actual = Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashAlgorithmName.SHA256, expected.Length);
+        var actual = Rfc2898DeriveBytes.Pbkdf2(
+            password,
+            salt,
+            iterations,
+            HashAlgorithmName.SHA256,
+            expected.Length
+        );
         try
         {
             var matched = CryptographicOperations.FixedTimeEquals(actual, expected);

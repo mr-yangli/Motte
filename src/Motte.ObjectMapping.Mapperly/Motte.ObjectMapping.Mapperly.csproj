@@ -12,7 +12,7 @@
       <PrivateAssets>all</PrivateAssets>
     </ProjectReference>
     <!-- Compile and analyzer assets must flow to consumers so the package enables Mapperly generation. -->
-    <PackageReference Include="Riok.Mapperly" Version="4.3.1" ExcludeAssets="runtime" PrivateAssets="none" />
+    <PackageReference Include="Riok.Mapperly" ExcludeAssets="runtime" PrivateAssets="none" />
   </ItemGroup>
   <Target Name="IncludeMotteGeneratorsInPackage" BeforeTargets="_GetPackageFiles">
     <ItemGroup>

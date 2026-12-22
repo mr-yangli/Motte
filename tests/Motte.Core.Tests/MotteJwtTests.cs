@@ -533,7 +533,6 @@ public sealed class MotteJwtPipelineTests : IDisposable
             options.AllowClientTenantSelection = true;
         });
         builder.Services.Configure<MotteIdentityOptions>(options => options.PasswordIterations = 1_000);
-        builder.Services.AddMottePermissionDefinitions();
         builder.Services.AddMotteQuickSqlOrm(DbKind.Sqlite, $"Data Source={_database}", b =>
         {
             b.SchemaSync = SchemaSyncPolicy.Execute;
@@ -690,18 +689,5 @@ public static class MotteJwtFixtureServiceCollectionExtensions
     {
         services.Configure(configure);
         return services;
-    }
-
-    public static IServiceCollection AddMottePermissionDefinitions(this IServiceCollection services)
-        => services.AddSingleton<IPermissionDefinitionProvider, FixturePermissionDefinitionProvider>();
-
-    sealed class FixturePermissionDefinitionProvider : IPermissionDefinitionProvider
-    {
-        public void Define(IPermissionDefinitionContext context)
-        {
-            var docs = context.GetOrAddGroup("Docs");
-            docs.AddPermission("Docs.Write", "Write documents");
-            docs.AddPermission("Docs.Delete", "Delete documents");
-        }
     }
 }

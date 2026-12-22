@@ -14,20 +14,31 @@ public sealed class MottePermissionGrantStore(MotteIdentityDbContext db) : IPerm
         PermissionGrantQuery query,
         CancellationToken cancellationToken)
     {
-        if (query.ResourceIds.Count == 0 || query.PermissionNames.Count == 0)
+        if (query.ResourceIds.Count == 0)
         {
             return [];
         }
 
         string[] resources = [.. query.ResourceIds];
-        string[] names = [.. query.PermissionNames];
         var providerName = query.ProviderName;
+        if (query.PermissionNames.Count == 0)
+        {
+            var all = await db.PermissionGrants
+                .Where(grant => grant.ProviderName == providerName
+                    && resources.Contains(grant.ResourceId))
+                .ToListAsync(cancellationToken);
+            return ToRecords(all);
+        }
+
+        string[] names = [.. query.PermissionNames];
         var rows = await db.PermissionGrants
             .Where(grant => grant.ProviderName == providerName
                 && resources.Contains(grant.ResourceId)
                 && names.Contains(grant.PermissionName))
             .ToListAsync(cancellationToken);
-
-        return [.. rows.Select(static row => new PermissionGrantRecord(row.PermissionName, row.IsGranted))];
+        return ToRecords(rows);
     }
+
+    static IReadOnlyList<PermissionGrantRecord> ToRecords(IReadOnlyList<MottePermissionGrantRow> rows)
+        => [.. rows.Select(static row => new PermissionGrantRecord(row.PermissionName, row.IsGranted))];
 }

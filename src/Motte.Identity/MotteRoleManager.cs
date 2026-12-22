@@ -79,11 +79,100 @@ public sealed class MotteRoleManager(
             db.UserRoles.Remove(membership);
         }
 
+        // A recreated role with the same name must not inherit the deleted role's decisions.
+        var grants = await db.PermissionGrants
+            .Where(grant => grant.ProviderName == MottePermissionProviders.Role && grant.ResourceId == role.Name)
+            .ToListAsync(cancellationToken);
+        foreach (var grant in grants)
+        {
+            db.PermissionGrants.Remove(grant);
+        }
+
+        // Soft delete keeps the row, so the unique (OwnerKey, NormalizedName) index would keep the
+        // name taken forever. Park the normalized key on a per-row tombstone before the delete.
+        role.NormalizedName = MotteIdentityText.DeletedNormalizedName(role.Id);
+        await db.SaveChangesAsync(cancellationToken);
         db.Roles.Remove(role);
         await db.SaveChangesAsync(cancellationToken);
 
         // One tenant-wide invalidation covers every member of the deleted role. Invalidating each subject
         // first would only repeat the same epoch bump and pattern scan for rows this sweep already removes.
+        await InvalidateTenantAsync(cancellationToken);
+        return MotteResult.Success();
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<MotteResult> UpdateNameAsync(
+        long roleId,
+        string name,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name.Trim().Length > 64)
+        {
+            return MotteResult.Failure(
+                new MotteError("Identity.RoleNameInvalid", "A role name of at most 64 characters is required."));
+        }
+
+        var trimmed = name.Trim();
+        var normalized = MotteIdentityText.Normalize(trimmed);
+        var role = await db.Roles.Where(candidate => candidate.Id == roleId).FirstOrDefaultAsync(cancellationToken);
+        if (role is null)
+        {
+            return MotteResult.Failure(new MotteError("Identity.RoleNotFound", "The role was not found in this scope."));
+        }
+
+        if (string.Equals(role.Name, trimmed, StringComparison.Ordinal))
+        {
+            return MotteResult.Success();
+        }
+
+        if (role.IsStatic)
+        {
+            return MotteResult.Failure(
+                new MotteError("Identity.RoleIsStatic", "Static roles are referenced by seed data and policies."));
+        }
+
+        var duplicate = await FindNormalizedAsync(normalized, cancellationToken);
+        if (duplicate is not null && duplicate.Id != roleId)
+        {
+            return MotteResult.Failure(
+                new MotteError("Identity.RoleAlreadyExists", "That role already exists in this scope."));
+        }
+
+        var oldName = role.Name;
+        var grants = await db.PermissionGrants
+            .Where(grant => grant.ProviderName == MottePermissionProviders.Role
+                && (grant.ResourceId == oldName || grant.ResourceId == trimmed))
+            .ToListAsync(cancellationToken);
+        var byPermission = new Dictionary<string, MottePermissionGrantRow>(StringComparer.Ordinal);
+        foreach (var grant in grants)
+        {
+            if (string.Equals(grant.ResourceId, trimmed, StringComparison.Ordinal))
+            {
+                byPermission[grant.PermissionName] = grant;
+            }
+        }
+
+        foreach (var grant in grants)
+        {
+            if (string.Equals(grant.ResourceId, oldName, StringComparison.Ordinal))
+            {
+                if (byPermission.ContainsKey(grant.PermissionName))
+                {
+                    db.PermissionGrants.Remove(grant);
+                }
+                else
+                {
+                    grant.ResourceId = trimmed;
+                    byPermission[grant.PermissionName] = grant;
+                }
+            }
+        }
+
+        role.Name = trimmed;
+        role.NormalizedName = normalized;
+        role.ConcurrencyStamp = MotteIdentityText.RandomToken(options.Value.PasswordSaltSize);
+        await db.SaveChangesAsync(cancellationToken);
         await InvalidateTenantAsync(cancellationToken);
         return MotteResult.Success();
     }

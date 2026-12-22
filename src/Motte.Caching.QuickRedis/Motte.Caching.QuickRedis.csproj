@@ -6,6 +6,6 @@
   <ItemGroup>
     <ProjectReference Include="..\Motte.Core\Motte.Core.csproj" />
     <ProjectReference Include="..\Motte.Caching\Motte.Caching.csproj" />
-    <PackageReference Include="Quick.Redis" Version="10.4.0" />
+    <PackageReference Include="Quick.Redis" />
   </ItemGroup>
 </Project>
