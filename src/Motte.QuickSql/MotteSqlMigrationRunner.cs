@@ -49,8 +49,7 @@ public sealed class MotteSqlMigrationRunner(
 
             var recorded = await orm.Select<MotteSqlMigrationRun>()
                 .Where(run => run.Contributor == contributor.Name)
-                .ToListAsync(cancellationToken)
-                .ConfigureAwait(false);
+                .ToListAsync(cancellationToken);
             var byVersion = Index(recorded, contributor.Name);
 
             foreach (var migration in ordered)
@@ -73,7 +72,7 @@ public sealed class MotteSqlMigrationRunner(
                 var started = timeProvider.GetUtcNow();
                 try
                 {
-                    await ApplyAsync(contributor.Name, migration, cancellationToken).ConfigureAwait(false);
+                    await ApplyAsync(contributor.Name, migration, cancellationToken);
                     MotteDiagnostics.SqlMigrationDuration.Record(
                         Math.Max(0, (timeProvider.GetUtcNow() - started).TotalMilliseconds));
                     MotteDiagnostics.SqlMigrations.Add(1, new KeyValuePair<string, object?>("outcome", "applied"));
@@ -114,7 +113,7 @@ public sealed class MotteSqlMigrationRunner(
         // would record a migration as applied while half of its work never happened. See MotteSqlScript.
         foreach (var statement in MotteSqlScript.SplitStatements(migration.Sql))
         {
-            await orm.Ado.ExecuteNonQueryAsync(statement, null, cancellationToken).ConfigureAwait(false);
+            await orm.Ado.ExecuteNonQueryAsync(statement, null, cancellationToken);
         }
         await orm.Insert(new MotteSqlMigrationRun
         {
@@ -128,7 +127,7 @@ public sealed class MotteSqlMigrationRunner(
             AppliedAt = started.UtcDateTime,
             DurationMilliseconds = (int)Math.Max(0, (timeProvider.GetUtcNow() - started).TotalMilliseconds),
             MachineName = Truncate(Environment.MachineName, 128),
-        }).ExecuteAffrowsAsync(cancellationToken).ConfigureAwait(false);
+        }).ExecuteAffrowsAsync(cancellationToken);
         transaction.Commit();
 
         var elapsed = (timeProvider.GetUtcNow() - started).TotalMilliseconds;

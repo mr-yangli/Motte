@@ -37,13 +37,13 @@ public sealed class TenantRequestValueResolveContributor(
         var header = httpRequest.Headers[configured.HeaderName];
         if (!StringValues.IsNullOrEmpty(header))
         {
-            return await ResolveAsync(header, TenantResolveSource.Header, cancellationToken).ConfigureAwait(false);
+            return await ResolveAsync(header, TenantResolveSource.Header, cancellationToken);
         }
 
         var query = httpRequest.Query[configured.QueryStringKey];
         return StringValues.IsNullOrEmpty(query)
             ? TenantResolveOutcome.NotHandled
-            : await ResolveAsync(query, TenantResolveSource.QueryString, cancellationToken).ConfigureAwait(false);
+            : await ResolveAsync(query, TenantResolveSource.QueryString, cancellationToken);
     }
 
     async ValueTask<TenantResolveOutcome> ResolveAsync(
@@ -58,8 +58,7 @@ public sealed class TenantRequestValueResolveContributor(
         }
 
         var tenant = await TenantCandidateResolver
-            .ResolveAsync(store, values.ToString(), cancellationToken)
-            .ConfigureAwait(false);
+            .ResolveAsync(store, values.ToString(), cancellationToken);
 
         return tenant is null
             ? TenantResolveOutcome.Unknown(source)

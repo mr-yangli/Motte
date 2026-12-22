@@ -66,11 +66,11 @@ public sealed class MotteTestCache(TimeProvider? clock = null) : IMotteCache
             $"{typeof(T).FullName}.{key}",
             async token =>
             {
-                var value = await factory(token).ConfigureAwait(false);
+                var value = await factory(token);
                 _entries[key] = new Entry(Serialize(value), _clock.GetUtcNow().UtcDateTime + ttl, ++_serial, Tag<T>());
                 return new MotteCacheEntry<T>(value);
             },
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken);
     }
 
     public ValueTask RemoveAsync(string key, CancellationToken cancellationToken = default)

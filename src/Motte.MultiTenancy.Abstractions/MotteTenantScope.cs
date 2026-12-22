@@ -38,7 +38,7 @@ public static class MotteTenantScope
             return new TenantInfo(tenantId.Value, string.Empty, string.Empty);
         }
 
-        return await store.FindByIdAsync(tenantId.Value, cancellationToken).ConfigureAwait(false)
+        return await store.FindByIdAsync(tenantId.Value, cancellationToken)
             ?? throw new InvalidOperationException($"Tenant {tenantId.Value} is not registered or is disabled.");
     }
 }

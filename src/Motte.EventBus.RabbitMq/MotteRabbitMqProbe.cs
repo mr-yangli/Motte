@@ -29,7 +29,7 @@ public sealed class MotteRabbitMqProbe(IOptions<MotteRabbitMqOptions> options) :
                 Uri = new Uri(settings.ConnectionString!),
                 RequestedConnectionTimeout = TimeSpan.FromSeconds(3),
             };
-            await using var connection = await factory.CreateConnectionAsync("motte-health-probe", cancellationToken).ConfigureAwait(false);
+            await using var connection = await factory.CreateConnectionAsync("motte-health-probe", cancellationToken);
             return connection.IsOpen
                 ? MotteResult.Success()
                 : MotteResult.Failure(new MotteError("Health.RabbitMqUnavailable", "The message broker did not answer."));

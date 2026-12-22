@@ -37,7 +37,7 @@ sealed class MotteBlobWriteCompensation(
     {
         try
         {
-            var removed = await provider.DeleteAsync(container, key, cancellationToken).ConfigureAwait(false);
+            var removed = await provider.DeleteAsync(container, key, cancellationToken);
             if (removed.IsFailure)
             {
                 logger.LogWarning(

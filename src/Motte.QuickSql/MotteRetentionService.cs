@@ -36,13 +36,13 @@ public sealed class MotteRetentionService(
 
         try
         {
-            await Task.Delay(settings.StartupDelay, timeProvider, stoppingToken).ConfigureAwait(false);
+            await Task.Delay(settings.StartupDelay, timeProvider, stoppingToken);
             using var timer = new PeriodicTimer(settings.Interval, timeProvider);
             do
             {
                 try
                 {
-                    await runner.RunAsync(stoppingToken).ConfigureAwait(false);
+                    await runner.RunAsync(stoppingToken);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {
@@ -53,7 +53,7 @@ public sealed class MotteRetentionService(
                     logger.LogError(exception, "The Motte retention pass failed. The next interval tries again.");
                 }
             }
-            while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
+            while (await timer.WaitForNextTickAsync(stoppingToken));
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {

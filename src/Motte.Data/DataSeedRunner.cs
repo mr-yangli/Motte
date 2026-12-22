@@ -35,19 +35,17 @@ public sealed class DataSeedRunner(IDataSeedVersionStore versions)
             }
 
             if (contributor.Version is { } recordedVersion
-                && await versions.HasExecutedAsync(contributor.Name, recordedVersion, cancellationToken)
-                    .ConfigureAwait(false))
+                && await versions.HasExecutedAsync(contributor.Name, recordedVersion, cancellationToken))
             {
                 continue;
             }
 
-            await contributor.SeedAsync(context, cancellationToken).ConfigureAwait(false);
+            await contributor.SeedAsync(context, cancellationToken);
             executed++;
 
             if (contributor.Version is { } completedVersion)
             {
-                await versions.RecordAsync(contributor.Name, completedVersion, cancellationToken)
-                    .ConfigureAwait(false);
+                await versions.RecordAsync(contributor.Name, completedVersion, cancellationToken);
             }
         }
 

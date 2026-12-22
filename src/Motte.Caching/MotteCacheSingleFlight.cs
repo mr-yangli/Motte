@@ -35,19 +35,19 @@ public sealed class MotteCacheSingleFlight
 
         if (_producers.TryGetValue(token, out var existing))
         {
-            return await ((Task<T>)existing).WaitAsync(cancellationToken).ConfigureAwait(false);
+            return await ((Task<T>)existing).WaitAsync(cancellationToken);
         }
 
         var producer = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         var current = _producers.GetOrAdd(token, producer.Task);
         if (!ReferenceEquals(current, producer.Task))
         {
-            return await ((Task<T>)current).WaitAsync(cancellationToken).ConfigureAwait(false);
+            return await ((Task<T>)current).WaitAsync(cancellationToken);
         }
 
         try
         {
-            var value = await factory(cancellationToken).ConfigureAwait(false);
+            var value = await factory(cancellationToken);
             producer.SetResult(value);
             return value;
         }

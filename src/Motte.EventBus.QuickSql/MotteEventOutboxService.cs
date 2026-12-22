@@ -17,11 +17,11 @@ public sealed class MotteEventOutboxService(
         try
         {
             using var timer = new PeriodicTimer(options.Value.PollInterval, timeProvider);
-            while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
+            while (await timer.WaitForNextTickAsync(stoppingToken))
             {
                 try
                 {
-                    await runner.RunOnceAsync(stoppingToken).ConfigureAwait(false);
+                    await runner.RunOnceAsync(stoppingToken);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {

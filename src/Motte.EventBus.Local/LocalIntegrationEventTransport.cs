@@ -61,7 +61,7 @@ public sealed class LocalIntegrationEventTransport : IMotteEventTransport
         ArgumentNullException.ThrowIfNull(envelopes);
         foreach (var envelope in envelopes)
         {
-            await PublishAsync(envelope, cancellationToken).ConfigureAwait(false);
+            await PublishAsync(envelope, cancellationToken);
         }
     }
 

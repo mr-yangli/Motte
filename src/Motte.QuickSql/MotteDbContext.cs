@@ -33,12 +33,12 @@ public abstract class MotteDbContext(QuickSqlOrm orm, IServiceProvider services)
     public override async Task<SaveChangesReport> SaveChangesAsync(CancellationToken ct = default)
     {
         ApplyMotteConventions();
-        var report = await base.SaveChangesAsync(ct).ConfigureAwait(false);
+        var report = await base.SaveChangesAsync(ct);
 
         // Without a unit of work there is no participant pass, so the sink persists here instead.
         if (ScopeServices.GetService<IMotteEntityChangeSink>() is { } sink)
         {
-            await sink.FlushAsync(ct).ConfigureAwait(false);
+            await sink.FlushAsync(ct);
         }
 
         return report;

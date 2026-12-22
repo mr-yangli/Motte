@@ -84,7 +84,7 @@ public sealed class MotteBlobStorage(
         MotteResult<MotteBlobStored> stored;
         try
         {
-            stored = await provider.WriteAsync(container, key, payload, payload.BytesRead, cancellationToken).ConfigureAwait(false);
+            stored = await provider.WriteAsync(container, key, payload, payload.BytesRead, cancellationToken);
         }
         catch (MotteBlobSizeExceededException exception)
         {
@@ -98,7 +98,7 @@ public sealed class MotteBlobStorage(
 
         if (stored.Value.Length != payload.BytesRead)
         {
-            await provider.DeleteAsync(container, key, CancellationToken.None).ConfigureAwait(false);
+            await provider.DeleteAsync(container, key, CancellationToken.None);
             return MotteBlobResults.Failure<MotteBlobMetadata>(
                 MotteBlobErrorCodes.Drift, "The provider stored a different number of bytes than it was given.");
         }
@@ -126,10 +126,10 @@ public sealed class MotteBlobStorage(
             timeProvider.GetUtcNow().UtcDateTime,
             currentUser.Id);
 
-        var added = await metadata.AddAsync(record, cancellationToken).ConfigureAwait(false);
+        var added = await metadata.AddAsync(record, cancellationToken);
         if (added.IsFailure)
         {
-            await provider.DeleteAsync(container, key, CancellationToken.None).ConfigureAwait(false);
+            await provider.DeleteAsync(container, key, CancellationToken.None);
         }
 
         return added;
@@ -139,7 +139,7 @@ public sealed class MotteBlobStorage(
     public async ValueTask<MotteResult<MotteBlobMetadata>> FindAsync(string id, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
-        var (record, failure) = await ReadAsync(id, MotteBlobAccess.Read, cancellationToken).ConfigureAwait(false);
+        var (record, failure) = await ReadAsync(id, MotteBlobAccess.Read, cancellationToken);
         return record is null
             ? MotteResult<MotteBlobMetadata>.Failure(failure!)
             : MotteResult<MotteBlobMetadata>.Success(record);
@@ -148,13 +148,13 @@ public sealed class MotteBlobStorage(
     /// <inheritdoc />
     public async ValueTask<MotteResult<MotteBlobContent>> OpenAsync(string id, CancellationToken cancellationToken = default)
     {
-        var (record, failure) = await ReadAsync(id, MotteBlobAccess.Read, cancellationToken).ConfigureAwait(false);
+        var (record, failure) = await ReadAsync(id, MotteBlobAccess.Read, cancellationToken);
         if (record is null)
         {
             return MotteResult<MotteBlobContent>.Failure(failure!);
         }
 
-        var stream = await Select(record.Provider).OpenAsync(record.Container, record.Key, cancellationToken).ConfigureAwait(false);
+        var stream = await Select(record.Provider).OpenAsync(record.Container, record.Key, cancellationToken);
         return stream.IsFailure
             ? MotteResult<MotteBlobContent>.Failure(stream.Error)
             : MotteResult<MotteBlobContent>.Success(new MotteBlobContent(record, stream.Value));
@@ -163,7 +163,7 @@ public sealed class MotteBlobStorage(
     /// <inheritdoc />
     public async ValueTask<MotteResult<bool>> DeleteAsync(string id, CancellationToken cancellationToken = default)
     {
-        var (record, failure) = await ReadAsync(id, MotteBlobAccess.Delete, cancellationToken).ConfigureAwait(false);
+        var (record, failure) = await ReadAsync(id, MotteBlobAccess.Delete, cancellationToken);
         if (record is null)
         {
             return MotteResult<bool>.Failure(failure!);
@@ -179,7 +179,7 @@ public sealed class MotteBlobStorage(
             // provider is therefore asked for the bytes only once the row's delete is durable. The
             // callback is registered after the row's delete answered, so a delete that did not happen
             // never costs the object its bytes.
-            var removal = await metadata.RemoveAsync(id, cancellationToken).ConfigureAwait(false);
+            var removal = await metadata.RemoveAsync(id, cancellationToken);
             if (removal.IsFailure)
             {
                 return removal;
@@ -192,13 +192,13 @@ public sealed class MotteBlobStorage(
         // Nothing to roll back: the row's delete commits as it executes. The bytes go first on purpose, so
         // that a provider refusing to remove them — a file still open for reading on Windows — leaves the
         // row in place and the call retryable, rather than a row gone and bytes nobody can name.
-        var removed = await provider.DeleteAsync(record.Container, record.Key, cancellationToken).ConfigureAwait(false);
+        var removed = await provider.DeleteAsync(record.Container, record.Key, cancellationToken);
         if (removed.IsFailure)
         {
             return removed;
         }
 
-        var row = await metadata.RemoveAsync(id, cancellationToken).ConfigureAwait(false);
+        var row = await metadata.RemoveAsync(id, cancellationToken);
         return row.IsFailure ? row : MotteResult<bool>.Success(true);
     }
 
@@ -211,7 +211,7 @@ public sealed class MotteBlobStorage(
     Func<CancellationToken, ValueTask> RemoveBytes(IMotteBlobProvider provider, MotteBlobMetadata record)
         => async cancellationToken =>
         {
-            var removed = await provider.DeleteAsync(record.Container, record.Key, cancellationToken).ConfigureAwait(false);
+            var removed = await provider.DeleteAsync(record.Container, record.Key, cancellationToken);
             if (removed.IsFailure)
             {
                 logger?.LogWarning(
@@ -225,7 +225,7 @@ public sealed class MotteBlobStorage(
     /// <inheritdoc />
     public async ValueTask<MotteResult<string>> CreateReadAccessAsync(string id, TimeSpan lifetime, CancellationToken cancellationToken = default)
     {
-        var (record, failure) = await ReadAsync(id, MotteBlobAccess.Share, cancellationToken).ConfigureAwait(false);
+        var (record, failure) = await ReadAsync(id, MotteBlobAccess.Share, cancellationToken);
         if (record is null)
         {
             return MotteResult<string>.Failure(failure!);
@@ -247,7 +247,7 @@ public sealed class MotteBlobStorage(
         }
 
         return await provider
-            .CreateReadAccessAsync(record.Container, record.Key, lifetime, cancellationToken).ConfigureAwait(false);
+            .CreateReadAccessAsync(record.Container, record.Key, lifetime, cancellationToken);
     }
 
     /// <summary>
@@ -257,7 +257,7 @@ public sealed class MotteBlobStorage(
     async ValueTask<(MotteBlobMetadata? Record, MotteError? Error)> ReadAsync(
         string id, MotteBlobAccess access, CancellationToken cancellationToken)
     {
-        var found = await metadata.FindAsync(id, cancellationToken).ConfigureAwait(false);
+        var found = await metadata.FindAsync(id, cancellationToken);
         if (found.IsFailure)
         {
             return (null, found.Error.Code == MotteBlobErrorCodes.NotFound

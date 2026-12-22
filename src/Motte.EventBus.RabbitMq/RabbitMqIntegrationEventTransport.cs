@@ -23,11 +23,11 @@ public sealed class RabbitMqIntegrationEventTransport(IOptions<MotteRabbitMqOpti
     public async ValueTask PublishAsync(MotteEventEnvelope envelope, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(envelope);
-        await _lock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await _lock.WaitAsync(cancellationToken);
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            await EnsureChannelAsync(cancellationToken).ConfigureAwait(false);
+            await EnsureChannelAsync(cancellationToken);
             var properties = new BasicProperties
             {
                 DeliveryMode = DeliveryModes.Persistent,
@@ -47,11 +47,11 @@ public sealed class RabbitMqIntegrationEventTransport(IOptions<MotteRabbitMqOpti
                     mandatory: false,
                     basicProperties: properties,
                     body: body,
-                    cancellationToken: cancellationToken).ConfigureAwait(false);
+                    cancellationToken: cancellationToken);
             }
             catch
             {
-                await ResetAsync().ConfigureAwait(false);
+                await ResetAsync();
                 throw;
             }
         }
@@ -67,11 +67,11 @@ public sealed class RabbitMqIntegrationEventTransport(IOptions<MotteRabbitMqOpti
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(envelopes);
-        await _lock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await _lock.WaitAsync(cancellationToken);
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            await EnsureChannelAsync(cancellationToken).ConfigureAwait(false);
+            await EnsureChannelAsync(cancellationToken);
             foreach (var envelope in envelopes)
             {
                 var properties = new BasicProperties
@@ -93,11 +93,11 @@ public sealed class RabbitMqIntegrationEventTransport(IOptions<MotteRabbitMqOpti
                         mandatory: false,
                         basicProperties: properties,
                         body: body,
-                        cancellationToken: cancellationToken).ConfigureAwait(false);
+                        cancellationToken: cancellationToken);
                 }
                 catch
                 {
-                    await ResetAsync().ConfigureAwait(false);
+                    await ResetAsync();
                     throw;
                 }
             }
@@ -115,19 +115,19 @@ public sealed class RabbitMqIntegrationEventTransport(IOptions<MotteRabbitMqOpti
             return;
         }
 
-        await ResetAsync().ConfigureAwait(false);
+        await ResetAsync();
         var factory = new ConnectionFactory { Uri = new Uri(_options.ConnectionString!) };
-        _connection = await factory.CreateConnectionAsync("motte-eventbus-publisher", cancellationToken).ConfigureAwait(false);
+        _connection = await factory.CreateConnectionAsync("motte-eventbus-publisher", cancellationToken);
         _channel = await _connection.CreateChannelAsync(
             new CreateChannelOptions(publisherConfirmationsEnabled: true, publisherConfirmationTrackingEnabled: true),
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken);
         await _channel.ExchangeDeclareAsync(
             exchange: _options.ExchangeName,
             type: _options.ExchangeType,
             durable: true,
             autoDelete: false,
             arguments: null,
-            cancellationToken: cancellationToken).ConfigureAwait(false);
+            cancellationToken: cancellationToken);
     }
 
     async Task ResetAsync()
@@ -136,7 +136,7 @@ public sealed class RabbitMqIntegrationEventTransport(IOptions<MotteRabbitMqOpti
         {
             try
             {
-                await _channel.DisposeAsync().ConfigureAwait(false);
+                await _channel.DisposeAsync();
             }
             catch
             {
@@ -149,7 +149,7 @@ public sealed class RabbitMqIntegrationEventTransport(IOptions<MotteRabbitMqOpti
         {
             try
             {
-                await _connection.DisposeAsync().ConfigureAwait(false);
+                await _connection.DisposeAsync();
             }
             catch
             {
@@ -162,11 +162,11 @@ public sealed class RabbitMqIntegrationEventTransport(IOptions<MotteRabbitMqOpti
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
-        await _lock.WaitAsync().ConfigureAwait(false);
+        await _lock.WaitAsync();
         try
         {
             _disposed = true;
-            await ResetAsync().ConfigureAwait(false);
+            await ResetAsync();
         }
         finally
         {

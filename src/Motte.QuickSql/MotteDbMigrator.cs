@@ -41,12 +41,11 @@ public static class MotteDbMigrator
             // while the scoped ORM is built, so a single host-side pass leaves every DatabasePerTenant tenant
             // without the tables that the next two steps expect, and their failure reads like a data bug.
             // Same ordering as seeding — apply the tenant, then resolve.
-            foreach (var target in await ResolveTargetsAsync(services, settings, cancellationToken)
-                .ConfigureAwait(false))
+            foreach (var target in await ResolveTargetsAsync(services, settings, cancellationToken))
             {
                 using var scope = services.CreateScope();
                 using var tenant = scope.ServiceProvider.GetService<ICurrentTenant>()?.Change(target);
-                await MotteQuickSqlSchema.SyncStructureAsync(services, cancellationToken).ConfigureAwait(false);
+                await MotteQuickSqlSchema.SyncStructureAsync(services, cancellationToken);
                 schemaSynced = true;
             }
         }
@@ -55,7 +54,7 @@ public static class MotteDbMigrator
         // for a reason that reads like a data bug. Both steps iterate the same targets, because a tenant on
         // its own database has its own history — a run row lives in the database it describes.
         var sqlMigrations = settings.RunSqlMigrations
-            ? await RunSqlMigrationsAsync(services, settings, cancellationToken).ConfigureAwait(false)
+            ? await RunSqlMigrationsAsync(services, settings, cancellationToken)
             : [];
 
         if (!settings.SeedData)
@@ -65,7 +64,7 @@ public static class MotteDbMigrator
 
         var executed = new List<string>();
         var skipped = 0;
-        foreach (var target in await ResolveTargetsAsync(services, settings, cancellationToken).ConfigureAwait(false))
+        foreach (var target in await ResolveTargetsAsync(services, settings, cancellationToken))
         {
             var tenantId = target?.Id;
             var plan = Plan(services, cancellationToken);
@@ -92,13 +91,12 @@ public static class MotteDbMigrator
                 var context = new DataSeedContext(provider, tenantId);
 
                 await using var unitOfWork = await unitOfWorkManager
-                    .BeginAsync(cancellationToken: cancellationToken)
-                    .ConfigureAwait(false);
+                    .BeginAsync(cancellationToken: cancellationToken);
                 try
                 {
                     // The runner reports whether it actually ran, which distinguishes a skipped version from
                     // a fresh insert without re-reading the version store here.
-                    if (await runner.RunAsync([contributor], context, cancellationToken).ConfigureAwait(false) > 0)
+                    if (await runner.RunAsync([contributor], context, cancellationToken) > 0)
                     {
                         executed.Add(key);
                     }
@@ -107,11 +105,11 @@ public static class MotteDbMigrator
                         skipped++;
                     }
 
-                    await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
+                    await unitOfWork.CommitAsync(cancellationToken);
                 }
                 catch (Exception exception)
                 {
-                    await unitOfWork.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                    await unitOfWork.RollbackAsync(CancellationToken.None);
                     throw new InvalidOperationException(
                         $"Data seed '{key}' failed for tenant " +
                         $"{tenantId?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "host"}. " +
@@ -139,7 +137,7 @@ public static class MotteDbMigrator
         }
 
         List<string> applied = [];
-        foreach (var target in await ResolveTargetsAsync(services, settings, cancellationToken).ConfigureAwait(false))
+        foreach (var target in await ResolveTargetsAsync(services, settings, cancellationToken))
         {
             using var scope = services.CreateScope();
             var provider = scope.ServiceProvider;
@@ -153,8 +151,7 @@ public static class MotteDbMigrator
             try
             {
                 applied.AddRange(await provider.GetRequiredService<MotteSqlMigrationRunner>()
-                    .RunAsync(contributors, cancellationToken)
-                    .ConfigureAwait(false));
+                    .RunAsync(contributors, cancellationToken));
             }
             catch (MotteSqlMigrationException)
             {
@@ -220,7 +217,7 @@ public static class MotteDbMigrator
                 continue;
             }
 
-            targets.Add(await store.FindByIdAsync(tenantId.Value, cancellationToken).ConfigureAwait(false)
+            targets.Add(await store.FindByIdAsync(tenantId.Value, cancellationToken)
                 ?? throw new InvalidOperationException(
                     $"Tenant {tenantId.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)} is not "
                     + "registered, so the migration cannot decide which database it belongs in."));

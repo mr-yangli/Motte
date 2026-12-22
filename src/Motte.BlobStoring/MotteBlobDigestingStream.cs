@@ -46,7 +46,7 @@ public sealed class MotteBlobDigestingStream(Stream inner, long maxBytes) : Stre
     /// <inheritdoc />
     public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
     {
-        var read = await inner.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+        var read = await inner.ReadAsync(buffer, cancellationToken);
         if (read > 0)
         {
             if (BytesRead + read > maxBytes)

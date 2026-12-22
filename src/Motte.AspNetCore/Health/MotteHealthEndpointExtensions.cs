@@ -61,8 +61,7 @@ public static class MotteHealthEndpointExtensions
                 catch (Exception exception)
                 {
                     logger.LogError(exception, "The readiness probes could not be constructed.");
-                    await WriteAsync(context, new MotteHealthReport("NotReady", ["probes"]), StatusCodes.Status503ServiceUnavailable)
-                        .ConfigureAwait(false);
+                    await WriteAsync(context, new MotteHealthReport("NotReady", ["probes"]), StatusCodes.Status503ServiceUnavailable);
                     return;
                 }
 
@@ -72,7 +71,7 @@ public static class MotteHealthEndpointExtensions
                     budget.CancelAfter(ProbeBudget);
                     try
                     {
-                        var outcome = await probe.CheckAsync(budget.Token).ConfigureAwait(false);
+                        var outcome = await probe.CheckAsync(budget.Token);
                         if (outcome.IsFailure)
                         {
                             failing.Add(probe.Name);
@@ -99,8 +98,7 @@ public static class MotteHealthEndpointExtensions
                 await WriteAsync(
                     context,
                     new MotteHealthReport(failing.Count == 0 ? "Ready" : "NotReady", [.. failing]),
-                    failing.Count == 0 ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable)
-                    .ConfigureAwait(false);
+                    failing.Count == 0 ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable);
             })
             .WithMetadata(MotteHealthEndpointMarker.Instance);
 

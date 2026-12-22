@@ -42,21 +42,21 @@ public class MotteRepository<TDbContext, TEntity, TKey>(
     public async ValueTask<TEntity> GetAsync(
         TKey key,
         CancellationToken cancellationToken = default)
-        => await FindAsync(key, cancellationToken).ConfigureAwait(false)
+        => await FindAsync(key, cancellationToken)
             ?? throw new MotteEntityNotFoundException(typeof(TEntity).Name, key);
 
     /// <inheritdoc />
     public async ValueTask<TEntity?> FindAsync(
         TKey key,
         CancellationToken cancellationToken = default)
-        => await Set().FindAsync(cancellationToken, key).ConfigureAwait(false);
+        => await Set().FindAsync(cancellationToken, key);
 
     /// <inheritdoc />
     public async ValueTask<IReadOnlyList<TEntity>> GetListAsync(
         Expression<Func<TEntity, bool>>? predicate = null,
         string? sorting = null,
         CancellationToken cancellationToken = default)
-        => await Apply(Set(), predicate, sorting).ToListAsync(cancellationToken).ConfigureAwait(false);
+        => await Apply(Set(), predicate, sorting).ToListAsync(cancellationToken);
 
     /// <inheritdoc />
     public async ValueTask<PagedResult<TEntity>> GetPagedListAsync(
@@ -72,12 +72,11 @@ public class MotteRepository<TDbContext, TEntity, TKey>(
         // Count and slice separately rather than through the store's page-addressed helper: this surface takes
         // a skip count, and a skip that is not a multiple of the page size would otherwise report a page number
         // nobody asked for.
-        var total = await Apply(Set(), predicate, null).CountAsync(cancellationToken).ConfigureAwait(false);
+        var total = await Apply(Set(), predicate, null).CountAsync(cancellationToken);
         var items = await Apply(Set(), predicate, sorting)
             .Skip(skipCount)
             .Take(maxResultCount)
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .ToListAsync(cancellationToken);
 
         return new PagedResult<TEntity>
         {
@@ -93,13 +92,13 @@ public class MotteRepository<TDbContext, TEntity, TKey>(
     public async ValueTask<int> CountAsync(
         Expression<Func<TEntity, bool>>? predicate = null,
         CancellationToken cancellationToken = default)
-        => await Apply(Set(), predicate, null).CountAsync(cancellationToken).ConfigureAwait(false);
+        => await Apply(Set(), predicate, null).CountAsync(cancellationToken);
 
     /// <inheritdoc />
     public async ValueTask<bool> AnyAsync(
         Expression<Func<TEntity, bool>>? predicate = null,
         CancellationToken cancellationToken = default)
-        => await Apply(Set(), predicate, null).AnyAsync(cancellationToken).ConfigureAwait(false);
+        => await Apply(Set(), predicate, null).AnyAsync(cancellationToken);
 
     /// <inheritdoc />
     public IQuery<TEntity> Query() => Set();
@@ -113,7 +112,7 @@ public class MotteRepository<TDbContext, TEntity, TKey>(
         ArgumentNullException.ThrowIfNull(entity);
         Enlist();
         Set().Add(entity);
-        await SaveAsync(autoSave, cancellationToken).ConfigureAwait(false);
+        await SaveAsync(autoSave, cancellationToken);
         return entity;
     }
 
@@ -126,7 +125,7 @@ public class MotteRepository<TDbContext, TEntity, TKey>(
         ArgumentNullException.ThrowIfNull(entities);
         Enlist();
         Set().AddRange(entities);
-        await SaveAsync(autoSave, cancellationToken).ConfigureAwait(false);
+        await SaveAsync(autoSave, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -150,7 +149,7 @@ public class MotteRepository<TDbContext, TEntity, TKey>(
         // declared concurrency token has no value to compare. Saving on the snapshot instead writes only the
         // columns this caller actually changed, which is also what MotteDbContext promises the audit change
         // rows: one entry per changed column rather than a whole-row dump per call.
-        await SaveAsync(autoSave, cancellationToken).ConfigureAwait(false);
+        await SaveAsync(autoSave, cancellationToken);
         return entity;
     }
 
@@ -160,9 +159,9 @@ public class MotteRepository<TDbContext, TEntity, TKey>(
         bool autoSave = false,
         CancellationToken cancellationToken = default)
         => await DeleteAsync(
-            await GetAsync(key, cancellationToken).ConfigureAwait(false),
+            await GetAsync(key, cancellationToken),
             autoSave,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken);
 
     /// <inheritdoc />
     public async ValueTask DeleteAsync(
@@ -176,7 +175,7 @@ public class MotteRepository<TDbContext, TEntity, TKey>(
         Set().Entry(entity);
         Enlist();
         Set().Remove(entity);
-        await SaveAsync(autoSave, cancellationToken).ConfigureAwait(false);
+        await SaveAsync(autoSave, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -194,7 +193,7 @@ public class MotteRepository<TDbContext, TEntity, TKey>(
             set.Remove(entity);
         }
 
-        await SaveAsync(autoSave, cancellationToken).ConfigureAwait(false);
+        await SaveAsync(autoSave, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -208,11 +207,11 @@ public class MotteRepository<TDbContext, TEntity, TKey>(
         var set = Set();
         foreach (var key in keys)
         {
-            var entity = await GetAsync(key, cancellationToken).ConfigureAwait(false);
+            var entity = await GetAsync(key, cancellationToken);
             set.Remove(entity);
         }
 
-        await SaveAsync(autoSave, cancellationToken).ConfigureAwait(false);
+        await SaveAsync(autoSave, cancellationToken);
     }
 
     DbSet<TEntity> Set() => db.Set<TEntity>();
@@ -241,7 +240,7 @@ public class MotteRepository<TDbContext, TEntity, TKey>(
     {
         if (autoSave || unitOfWorkManager.Current is null)
         {
-            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await db.SaveChangesAsync(cancellationToken);
         }
     }
 }

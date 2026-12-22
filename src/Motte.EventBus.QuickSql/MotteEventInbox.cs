@@ -32,7 +32,7 @@ public sealed class MotteEventInbox(IServiceProvider services, TimeProvider time
                 Status = MotteEventInboxRecord.Pending,
                 RetryCount = 0,
                 NextAttemptAt = now,
-            }).ExecuteAffrowsAsync(cancellationToken).ConfigureAwait(false);
+            }).ExecuteAffrowsAsync(cancellationToken);
             return true;
         }
         catch (DbUpdateException)
@@ -41,8 +41,7 @@ public sealed class MotteEventInbox(IServiceProvider services, TimeProvider time
             // must propagate so the transport does not acknowledge a message that was never stored.
             var duplicate = await orm.Select<MotteEventInboxRecord>()
                 .Where(record => record.MessageId == envelope.MessageId)
-                .CountAsync(cancellationToken)
-                .ConfigureAwait(false) > 0;
+                .CountAsync(cancellationToken) > 0;
             if (!duplicate)
             {
                 throw;

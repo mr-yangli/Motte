@@ -41,8 +41,7 @@ public sealed class MotteIdempotencyRetentionParticipant(IOptions<MotteRetention
             .OrderBy(record => record.ExpiresAt)
             .Take(batchSize)
             .Select(record => record.Id)
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .ToListAsync(cancellationToken);
         if (keys.Count == 0)
         {
             return 0;
@@ -54,7 +53,6 @@ public sealed class MotteIdempotencyRetentionParticipant(IOptions<MotteRetention
             .Where(record => keys.Contains(record.Id)
                 && record.Status == MotteIdempotencyRecord.Completed
                 && record.ExpiresAt < cutoff)
-            .ExecuteAffrowsAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .ExecuteAffrowsAsync(cancellationToken);
     }
 }

@@ -26,8 +26,7 @@ public static class MotteAspNetCoreApplicationBuilderExtensions
                     if (await exceptionHandler.TryHandleAsync(
                             httpContext,
                             exceptionFeature.Error,
-                            httpContext.RequestAborted)
-                        .ConfigureAwait(false))
+                            httpContext.RequestAborted))
                     {
                         return;
                     }

@@ -55,7 +55,7 @@ internal sealed class MotteQuickSqlUnitOfWork(
         // joins when it first sees a change), and that late participant still has to be saved in this pass.
         for (var index = 0; index < _participants.Count; index++)
         {
-            await _participants[index].SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await _participants[index].SaveChangesAsync(cancellationToken);
         }
     }
 
@@ -66,7 +66,7 @@ internal sealed class MotteQuickSqlUnitOfWork(
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await SaveChangesAsync(cancellationToken);
 
             // Pre-commit work can write, so participants save a second time inside the same transaction.
             // Participants that must run once (an idempotency completion, a lease release) guard themselves:
@@ -75,10 +75,10 @@ internal sealed class MotteQuickSqlUnitOfWork(
             {
                 foreach (var callback in _preCommit)
                 {
-                    await callback(cancellationToken).ConfigureAwait(false);
+                    await callback(cancellationToken);
                 }
 
-                await SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                await SaveChangesAsync(cancellationToken);
             }
 
             cancellationToken.ThrowIfCancellationRequested();
@@ -91,7 +91,7 @@ internal sealed class MotteQuickSqlUnitOfWork(
             // Clear them as part of rollback, but never let cleanup hide the original failure.
             try
             {
-                await RollbackCoreAsync(CancellationToken.None).ConfigureAwait(false);
+                await RollbackCoreAsync(CancellationToken.None);
             }
             catch
             {
@@ -115,7 +115,7 @@ internal sealed class MotteQuickSqlUnitOfWork(
         {
             try
             {
-                await callback(CancellationToken.None).ConfigureAwait(false);
+                await callback(CancellationToken.None);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -149,7 +149,7 @@ internal sealed class MotteQuickSqlUnitOfWork(
             return;
         }
 
-        await RollbackCoreAsync(cancellationToken).ConfigureAwait(false);
+        await RollbackCoreAsync(cancellationToken);
     }
 
     async ValueTask RollbackCoreAsync(CancellationToken cancellationToken)
@@ -170,7 +170,7 @@ internal sealed class MotteQuickSqlUnitOfWork(
 
         foreach (var participant in _participants)
         {
-            await participant.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            await participant.RollbackAsync(cancellationToken);
         }
 
         if (failure is not null)
@@ -191,7 +191,7 @@ internal sealed class MotteQuickSqlUnitOfWork(
         // was cancelled; a cleanup failure must not replace an exception already in flight.
         try
         {
-            await RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            await RollbackAsync(CancellationToken.None);
         }
         catch
         {

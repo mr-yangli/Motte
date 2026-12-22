@@ -23,8 +23,7 @@ public sealed class MotteQuickSqlDataSeedVersionStore(
         var id = ComputeId(name, version);
         return await orm.Select<MotteDataSeedVersion>()
             .Where(record => record.Id == id)
-            .FirstOrDefaultAsync(cancellationToken)
-            .ConfigureAwait(false) is not null;
+            .FirstOrDefaultAsync(cancellationToken) is not null;
     }
 
     /// <inheritdoc />
@@ -36,7 +35,7 @@ public sealed class MotteQuickSqlDataSeedVersionStore(
 
         // A seed that ran but crashed before recording is retried, and the retry must not fail on the
         // primary key of the record it is about to write again.
-        if (await HasExecutedAsync(name, version, cancellationToken).ConfigureAwait(false))
+        if (await HasExecutedAsync(name, version, cancellationToken))
         {
             return;
         }
@@ -48,7 +47,7 @@ public sealed class MotteQuickSqlDataSeedVersionStore(
             Name = name,
             Version = version,
             ExecutedAt = timeProvider.GetUtcNow().UtcDateTime,
-        }).ExecuteAffrowsAsync(cancellationToken).ConfigureAwait(false);
+        }).ExecuteAffrowsAsync(cancellationToken);
     }
 
     string ComputeId(string name, string version)

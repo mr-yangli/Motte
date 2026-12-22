@@ -32,7 +32,7 @@ public sealed class MotteApplication : IAsyncDisposable
     /// <summary>Runs the three initialization phases across every module. Idempotent: a second call does nothing, because a host may be started once by the runtime and touched again by tests.</summary>
     public async ValueTask InitializeAsync(CancellationToken cancellationToken = default)
     {
-        await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await _lifecycleGate.WaitAsync(cancellationToken);
         try
         {
             if (_shutdown)
@@ -50,15 +50,15 @@ public sealed class MotteApplication : IAsyncDisposable
             await InvokeLifecycleAsync(
                 module => module.OnPreApplicationInitializationAsync(context, cancellationToken),
                 "pre-initialization",
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken);
             await InvokeLifecycleAsync(
                 module => module.OnApplicationInitializationAsync(context, cancellationToken),
                 "initialization",
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken);
             await InvokeLifecycleAsync(
                 module => module.OnPostApplicationInitializationAsync(context, cancellationToken),
                 "post-initialization",
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken);
 
             LogComposition();
         }
@@ -71,7 +71,7 @@ public sealed class MotteApplication : IAsyncDisposable
     /// <summary>Runs module shutdown in reverse dependency order, aggregating failures so one module's teardown cannot skip the rest.</summary>
     public async ValueTask ShutdownAsync(CancellationToken cancellationToken = default)
     {
-        await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await _lifecycleGate.WaitAsync(cancellationToken);
         try
         {
             if (_shutdown)
@@ -94,8 +94,7 @@ public sealed class MotteApplication : IAsyncDisposable
                 try
                 {
                     await _modules[index]
-                        .OnApplicationShutdownAsync(context, cancellationToken)
-                        .ConfigureAwait(false);
+                        .OnApplicationShutdownAsync(context, cancellationToken);
                 }
                 catch (Exception exception)
                 {
@@ -153,7 +152,7 @@ public sealed class MotteApplication : IAsyncDisposable
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                await callback(module).ConfigureAwait(false);
+                await callback(module);
             }
             catch (Exception exception)
             {

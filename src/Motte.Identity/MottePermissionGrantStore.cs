@@ -26,8 +26,7 @@ public sealed class MottePermissionGrantStore(MotteIdentityDbContext db) : IPerm
             .Where(grant => grant.ProviderName == providerName
                 && resources.Contains(grant.ResourceId)
                 && names.Contains(grant.PermissionName))
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .ToListAsync(cancellationToken);
 
         return [.. rows.Select(static row => new PermissionGrantRecord(row.PermissionName, row.IsGranted))];
     }

@@ -32,8 +32,7 @@ public sealed class MotteEventOutboxRunner(
         IReadOnlyList<TenantInfo?> targets;
         using (var resolverScope = scopeFactory.CreateScope())
         {
-            targets = await MotteTenantDatabaseTargets.ResolveAsync(resolverScope.ServiceProvider, cancellationToken)
-                .ConfigureAwait(false);
+            targets = await MotteTenantDatabaseTargets.ResolveAsync(resolverScope.ServiceProvider, cancellationToken);
         }
 
         var sent = 0;
@@ -45,7 +44,7 @@ public sealed class MotteEventOutboxRunner(
             {
                 using var scope = scopeFactory.CreateScope();
                 using var tenant = scope.ServiceProvider.GetService<ICurrentTenant>()?.Change(target);
-                sent += await RunTargetAsync(scope.ServiceProvider, cancellationToken).ConfigureAwait(false);
+                sent += await RunTargetAsync(scope.ServiceProvider, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -73,7 +72,7 @@ public sealed class MotteEventOutboxRunner(
         MotteRetentionPermit? permit = null;
         if (gate is not null)
         {
-            permit = await gate.TryAcquireAsync(LeaseName, options.Value.DispatcherLeaseDuration, cancellationToken).ConfigureAwait(false);
+            permit = await gate.TryAcquireAsync(LeaseName, options.Value.DispatcherLeaseDuration, cancellationToken);
             if (permit is null)
             {
                 return 0;
@@ -92,8 +91,7 @@ public sealed class MotteEventOutboxRunner(
                     .Where(row => row.Status == MotteEventOutboxRecord.Pending && row.NextAttemptAt <= now)
                     .OrderBy(row => row.NextAttemptAt)
                     .Take(options.Value.OutboxBatchSize)
-                    .ToListAsync(cancellationToken)
-                    .ConfigureAwait(false);
+                    .ToListAsync(cancellationToken);
                 if (rows.Count == 0)
                 {
                     break;
@@ -105,11 +103,10 @@ public sealed class MotteEventOutboxRunner(
                     var started = Stopwatch.GetTimestamp();
                     try
                     {
-                        await transport.PublishAsync(ToEnvelope(row), cancellationToken).ConfigureAwait(false);
+                        await transport.PublishAsync(ToEnvelope(row), cancellationToken);
                         await orm.Delete<MotteEventOutboxRecord>()
                             .Where(candidate => candidate.MessageId == row.MessageId)
-                            .ExecuteAffrowsAsync(cancellationToken)
-                            .ConfigureAwait(false);
+                            .ExecuteAffrowsAsync(cancellationToken);
                         sent++;
                         MotteDiagnostics.IntegrationOutbox.Add(1, new KeyValuePair<string, object?>("outcome", "published"));
                         RecordDuration(started, "outbox_publish");
@@ -121,7 +118,7 @@ public sealed class MotteEventOutboxRunner(
                     catch (Exception exception)
                     {
                         hadFailure = true;
-                        var abandoned = await RecordFailureAsync(orm, row, exception, cancellationToken).ConfigureAwait(false);
+                        var abandoned = await RecordFailureAsync(orm, row, exception, cancellationToken);
                         MotteDiagnostics.IntegrationOutbox.Add(
                             1, new KeyValuePair<string, object?>("outcome", abandoned ? "abandoned" : "failed"));
                         RecordDuration(started, "outbox_publish");
@@ -144,7 +141,7 @@ public sealed class MotteEventOutboxRunner(
             {
                 try
                 {
-                    await gate.ReleaseAsync(permit, CancellationToken.None).ConfigureAwait(false);
+                    await gate.ReleaseAsync(permit, CancellationToken.None);
                 }
                 catch (Exception releaseFailure)
                 {
@@ -172,8 +169,7 @@ public sealed class MotteEventOutboxRunner(
             .Set(record => record.Status, abandoned ? MotteEventOutboxRecord.Abandoned : MotteEventOutboxRecord.Pending)
             .Set(record => record.NextAttemptAt, abandoned ? row.NextAttemptAt : next)
             .Where(record => record.MessageId == row.MessageId)
-            .ExecuteAffrowsAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .ExecuteAffrowsAsync(cancellationToken);
         if (abandoned)
         {
             logger?.LogError(

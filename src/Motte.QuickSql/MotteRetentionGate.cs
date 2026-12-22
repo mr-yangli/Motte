@@ -32,8 +32,7 @@ public sealed class MotteRetentionGate(QuickSqlOrm orm, TimeProvider timeProvide
             .Set(lease => lease.Owner, owner)
             .Set(lease => lease.ExpiresAt, until)
             .Where(lease => lease.Name == name && lease.ExpiresAt <= now)
-            .ExecuteAffrowsAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .ExecuteAffrowsAsync(cancellationToken);
         if (taken == 1)
         {
             return new MotteRetentionPermit(name, owner);
@@ -43,8 +42,7 @@ public sealed class MotteRetentionGate(QuickSqlOrm orm, TimeProvider timeProvide
         // the row is still missing.
         if (await orm.Select<MotteRetentionLease>()
                 .Where(lease => lease.Name == name)
-                .AnyAsync(cancellationToken)
-                .ConfigureAwait(false))
+                .AnyAsync(cancellationToken))
         {
             return null;
         }
@@ -52,8 +50,7 @@ public sealed class MotteRetentionGate(QuickSqlOrm orm, TimeProvider timeProvide
         try
         {
             await orm.Insert(new MotteRetentionLease { Name = name, Owner = owner, ExpiresAt = until })
-                .ExecuteAffrowsAsync(cancellationToken)
-                .ConfigureAwait(false);
+                .ExecuteAffrowsAsync(cancellationToken);
             return new MotteRetentionPermit(name, owner);
         }
         catch (DbUpdateException)
@@ -76,7 +73,6 @@ public sealed class MotteRetentionGate(QuickSqlOrm orm, TimeProvider timeProvide
         await orm.Update<MotteRetentionLease>()
             .Set(lease => lease.ExpiresAt, timeProvider.GetUtcNow().UtcDateTime)
             .Where(lease => lease.Name == permit.Name && lease.Owner == permit.Owner)
-            .ExecuteAffrowsAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .ExecuteAffrowsAsync(cancellationToken);
     }
 }

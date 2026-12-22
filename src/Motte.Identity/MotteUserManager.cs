@@ -37,7 +37,7 @@ public sealed class MotteUserManager(
         }
 
         var normalized = MotteIdentityText.Normalize(name);
-        if (await FindNormalizedAsync(normalized, cancellationToken).ConfigureAwait(false) is not null)
+        if (await FindNormalizedAsync(normalized, cancellationToken) is not null)
         {
             return MotteResult<MotteUser>.Failure(
                 new MotteError("Identity.UserNameAlreadyExists", "That user name is already taken."));
@@ -58,17 +58,17 @@ public sealed class MotteUserManager(
         };
 
         db.Users.Add(user);
-        var saved = await SaveUniqueAsync(user, normalized, cancellationToken).ConfigureAwait(false);
+        var saved = await SaveUniqueAsync(user, normalized, cancellationToken);
         return saved ? MotteResult<MotteUser>.Success(user) : DuplicateName();
     }
 
     /// <inheritdoc />
     public async ValueTask<MotteUser?> FindByIdAsync(long id, CancellationToken cancellationToken = default)
-        => await db.Users.Where(user => user.Id == id).FirstOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        => await db.Users.Where(user => user.Id == id).FirstOrDefaultAsync(cancellationToken);
 
     /// <inheritdoc />
     public async ValueTask<MotteUser?> FindByNameAsync(string userName, CancellationToken cancellationToken = default)
-        => await FindNormalizedAsync(MotteIdentityText.Normalize(RequireName(userName) ?? string.Empty), cancellationToken).ConfigureAwait(false);
+        => await FindNormalizedAsync(MotteIdentityText.Normalize(RequireName(userName) ?? string.Empty), cancellationToken);
 
     /// <inheritdoc />
     public async ValueTask<IReadOnlyList<MotteUser>> ListAsync(
@@ -79,8 +79,7 @@ public sealed class MotteUserManager(
         var users = await db.Users
             .OrderBy(static user => user.NormalizedUserName)
             .Take(take)
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .ToListAsync(cancellationToken);
         return users;
     }
 
@@ -96,8 +95,7 @@ public sealed class MotteUserManager(
             return InvalidCredentials();
         }
 
-        var user = await FindNormalizedAsync(MotteIdentityText.Normalize(name), cancellationToken)
-            .ConfigureAwait(false);
+        var user = await FindNormalizedAsync(MotteIdentityText.Normalize(name), cancellationToken);
         if (user is null)
         {
             // Burn the same work a real verification would, otherwise a missing account answers in
@@ -121,7 +119,7 @@ public sealed class MotteUserManager(
             // are refused keep pushing the lockout forward, turning a bounded penalty into a permanent one.
             if (!isLockedOut)
             {
-                await RecordFailedAccessAsync(user, cancellationToken).ConfigureAwait(false);
+                await RecordFailedAccessAsync(user, cancellationToken);
             }
 
             return InvalidCredentials();
@@ -150,7 +148,7 @@ public sealed class MotteUserManager(
         user.LockoutEnd = null;
         user.LastLoginAt = now;
         user.ConcurrencyStamp = MotteIdentityText.RandomToken(options.Value.PasswordSaltSize);
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await db.SaveChangesAsync(cancellationToken);
         return MotteResult<MotteUser>.Success(user);
     }
 
@@ -161,8 +159,7 @@ public sealed class MotteUserManager(
         string newPassword,
         CancellationToken cancellationToken = default)
     {
-        var user = await db.Users.Where(candidate => candidate.Id == userId).FirstOrDefaultAsync(cancellationToken)
-            .ConfigureAwait(false);
+        var user = await db.Users.Where(candidate => candidate.Id == userId).FirstOrDefaultAsync(cancellationToken);
         if (user is null)
         {
             return NotFound();
@@ -177,7 +174,7 @@ public sealed class MotteUserManager(
         {
             if (!isLockedOut)
             {
-                await RecordFailedAccessAsync(user, cancellationToken).ConfigureAwait(false);
+                await RecordFailedAccessAsync(user, cancellationToken);
             }
 
             return MotteResult.Failure(
@@ -206,7 +203,7 @@ public sealed class MotteUserManager(
         user.ConcurrencyStamp = MotteIdentityText.RandomToken(options.Value.PasswordSaltSize);
         user.AccessFailedCount = 0;
         user.LockoutEnd = null;
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await db.SaveChangesAsync(cancellationToken);
         return MotteResult.Success();
     }
 
@@ -216,8 +213,7 @@ public sealed class MotteUserManager(
         bool isEnabled,
         CancellationToken cancellationToken = default)
     {
-        var user = await db.Users.Where(candidate => candidate.Id == userId).FirstOrDefaultAsync(cancellationToken)
-            .ConfigureAwait(false);
+        var user = await db.Users.Where(candidate => candidate.Id == userId).FirstOrDefaultAsync(cancellationToken);
         if (user is null)
         {
             return NotFound();
@@ -235,12 +231,12 @@ public sealed class MotteUserManager(
         }
 
         user.ConcurrencyStamp = MotteIdentityText.RandomToken(options.Value.PasswordSaltSize);
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await db.SaveChangesAsync(cancellationToken);
         if (!isEnabled)
         {
             // A stamp rotation ends sessions, but the effective permission set is cached per subject and
             // outlives the stamp; disabling must drop it, not wait for the entry to expire.
-            await InvalidateSubjectAsync(userId, cancellationToken).ConfigureAwait(false);
+            await InvalidateSubjectAsync(userId, cancellationToken);
         }
 
         return MotteResult.Success();
@@ -252,8 +248,7 @@ public sealed class MotteUserManager(
         DateTime? lockoutEndUtc,
         CancellationToken cancellationToken = default)
     {
-        var user = await db.Users.Where(candidate => candidate.Id == userId).FirstOrDefaultAsync(cancellationToken)
-            .ConfigureAwait(false);
+        var user = await db.Users.Where(candidate => candidate.Id == userId).FirstOrDefaultAsync(cancellationToken);
         if (user is null)
         {
             return NotFound();
@@ -266,7 +261,7 @@ public sealed class MotteUserManager(
         }
 
         user.ConcurrencyStamp = MotteIdentityText.RandomToken(options.Value.PasswordSaltSize);
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await db.SaveChangesAsync(cancellationToken);
         return MotteResult.Success();
     }
 
@@ -275,8 +270,7 @@ public sealed class MotteUserManager(
         long userId,
         CancellationToken cancellationToken = default)
     {
-        var user = await db.Users.Where(candidate => candidate.Id == userId).FirstOrDefaultAsync(cancellationToken)
-            .ConfigureAwait(false);
+        var user = await db.Users.Where(candidate => candidate.Id == userId).FirstOrDefaultAsync(cancellationToken);
         if (user is null)
         {
             return MotteResult<string>.Failure(
@@ -285,15 +279,14 @@ public sealed class MotteUserManager(
 
         user.SecurityStamp = MotteIdentityText.RandomToken(options.Value.PasswordSaltSize);
         user.ConcurrencyStamp = MotteIdentityText.RandomToken(options.Value.PasswordSaltSize);
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await db.SaveChangesAsync(cancellationToken);
         return MotteResult<string>.Success(user.SecurityStamp);
     }
 
     /// <inheritdoc />
     public async ValueTask<MotteResult> DeleteAsync(long userId, CancellationToken cancellationToken = default)
     {
-        var user = await db.Users.Where(candidate => candidate.Id == userId).FirstOrDefaultAsync(cancellationToken)
-            .ConfigureAwait(false);
+        var user = await db.Users.Where(candidate => candidate.Id == userId).FirstOrDefaultAsync(cancellationToken);
         if (user is null)
         {
             return NotFound();
@@ -301,8 +294,8 @@ public sealed class MotteUserManager(
 
         db.Users.Remove(user);
         user.ConcurrencyStamp = MotteIdentityText.RandomToken(options.Value.PasswordSaltSize);
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await InvalidateSubjectAsync(userId, cancellationToken).ConfigureAwait(false);
+        await db.SaveChangesAsync(cancellationToken);
+        await InvalidateSubjectAsync(userId, cancellationToken);
         return MotteResult.Success();
     }
 
@@ -326,7 +319,7 @@ public sealed class MotteUserManager(
 
             try
             {
-                await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                await db.SaveChangesAsync(cancellationToken);
                 return;
             }
             catch (global::QuickSql.DbUpdateConcurrencyException) when (attempt < MaximumConflictRetries)
@@ -338,8 +331,7 @@ public sealed class MotteUserManager(
                 // writer committed, and its snapshot names the stamp the next write has to match.
                 var userId = user.Id;
                 db.Users.Entry(user).State = global::QuickSql.Tracking.EntityState.Detached;
-                var fresh = await db.Users.Where(candidate => candidate.Id == userId).FirstOrDefaultAsync(cancellationToken)
-                    .ConfigureAwait(false);
+                var fresh = await db.Users.Where(candidate => candidate.Id == userId).FirstOrDefaultAsync(cancellationToken);
                 if (fresh is null)
                 {
                     // Deleted, or no longer inside the tenant filter, while the guess was being checked.
@@ -390,21 +382,20 @@ public sealed class MotteUserManager(
         => string.IsNullOrEmpty(normalizedUserName)
             ? null
             : await db.Users.Where(candidate => candidate.NormalizedUserName == normalizedUserName)
-                .FirstOrDefaultAsync(cancellationToken)
-                .ConfigureAwait(false);
+                .FirstOrDefaultAsync(cancellationToken);
 
     async ValueTask<bool> SaveUniqueAsync(MotteUser user, string normalized, CancellationToken cancellationToken)
     {
         try
         {
-            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await db.SaveChangesAsync(cancellationToken);
             return true;
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             // Two concurrent signups can pass the pre-check; the unique index decides, and the loser
             // receives the same friendly failure rather than a database error.
-            if (await FindNormalizedAsync(normalized, cancellationToken).ConfigureAwait(false) is null)
+            if (await FindNormalizedAsync(normalized, cancellationToken) is null)
             {
                 throw;
             }

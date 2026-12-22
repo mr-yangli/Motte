@@ -117,7 +117,7 @@ public sealed class LocalEventBus(
                 cancellationToken.ThrowIfCancellationRequested();
                 try
                 {
-                    await handler.HandleAsync(current, cancellationToken).ConfigureAwait(false);
+                    await handler.HandleAsync(current, cancellationToken);
                 }
                 catch (Exception exception) when (continueOnFailure && exception is not OperationCanceledException)
                 {

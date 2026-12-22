@@ -34,8 +34,7 @@ public sealed class MotteEventInboxRunner(
         IReadOnlyList<TenantInfo?> targets;
         using (var resolverScope = scopeFactory.CreateScope())
         {
-            targets = await MotteTenantDatabaseTargets.ResolveAsync(resolverScope.ServiceProvider, cancellationToken)
-                .ConfigureAwait(false);
+            targets = await MotteTenantDatabaseTargets.ResolveAsync(resolverScope.ServiceProvider, cancellationToken);
         }
 
         var handled = 0;
@@ -47,7 +46,7 @@ public sealed class MotteEventInboxRunner(
             {
                 using var scope = scopeFactory.CreateScope();
                 using var tenant = scope.ServiceProvider.GetService<ICurrentTenant>()?.Change(target);
-                handled += await RunTargetAsync(scope.ServiceProvider, target, cancellationToken).ConfigureAwait(false);
+                handled += await RunTargetAsync(scope.ServiceProvider, target, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -78,7 +77,7 @@ public sealed class MotteEventInboxRunner(
         MotteRetentionPermit? permit = null;
         if (gate is not null)
         {
-            permit = await gate.TryAcquireAsync(LeaseName, options.Value.DispatcherLeaseDuration, cancellationToken).ConfigureAwait(false);
+            permit = await gate.TryAcquireAsync(LeaseName, options.Value.DispatcherLeaseDuration, cancellationToken);
             if (permit is null)
             {
                 return 0;
@@ -96,8 +95,7 @@ public sealed class MotteEventInboxRunner(
                     .Where(row => row.Status == MotteEventInboxRecord.Pending && row.NextAttemptAt <= now)
                     .OrderBy(row => row.NextAttemptAt)
                     .Take(options.Value.InboxBatchSize)
-                    .ToListAsync(cancellationToken)
-                    .ConfigureAwait(false);
+                    .ToListAsync(cancellationToken);
 
                 if (rows.Count == 0)
                 {
@@ -107,7 +105,7 @@ public sealed class MotteEventInboxRunner(
                 var allSucceeded = true;
                 foreach (var row in rows)
                 {
-                    if (!await ProcessOneAsync(row, target, cancellationToken).ConfigureAwait(false))
+                    if (!await ProcessOneAsync(row, target, cancellationToken))
                     {
                         allSucceeded = false;
                     }
@@ -131,7 +129,7 @@ public sealed class MotteEventInboxRunner(
             {
                 try
                 {
-                    await gate.ReleaseAsync(permit, CancellationToken.None).ConfigureAwait(false);
+                    await gate.ReleaseAsync(permit, CancellationToken.None);
                 }
                 catch (Exception releaseFailure)
                 {
@@ -154,7 +152,7 @@ public sealed class MotteEventInboxRunner(
         {
             await using var messageScope = scopeFactory.CreateAsyncScope();
             var services = messageScope.ServiceProvider;
-            var tenantInfo = target ?? await MotteTenantScope.ResolveAsync(services, tenantId, cancellationToken).ConfigureAwait(false);
+            var tenantInfo = target ?? await MotteTenantScope.ResolveAsync(services, tenantId, cancellationToken);
             using var tenantScope = services.GetService<ICurrentTenant>()?.Change(tenantInfo);
             using var correlationScope = row.CorrelationId is { Length: > 0 }
                 ? services.GetService<IMotteCorrelationIdProvider>()?.Change(row.CorrelationId)
@@ -162,18 +160,17 @@ public sealed class MotteEventInboxRunner(
 
             var manager = services.GetService<IMotteUnitOfWorkManager>()
                 ?? throw new InvalidOperationException("Inbox processing requires an IMotteUnitOfWorkManager.");
-            await using var unitOfWork = await manager.BeginAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+            await using var unitOfWork = await manager.BeginAsync(cancellationToken: cancellationToken);
             var dispatcher = services.GetRequiredService<IMotteIntegrationEventDispatcher>();
-            await dispatcher.DispatchAsync(envelope, cancellationToken).ConfigureAwait(false);
+            await dispatcher.DispatchAsync(envelope, cancellationToken);
 
             var orm = services.GetRequiredService<QuickSqlOrm>();
             await orm.Update<MotteEventInboxRecord>()
                 .Set(record => record.Status, MotteEventInboxRecord.Processed)
                 .Set(record => record.CompletedAtUtc, now)
                 .Where(record => record.MessageId == row.MessageId && record.Status == MotteEventInboxRecord.Pending)
-                .ExecuteAffrowsAsync(cancellationToken)
-                .ConfigureAwait(false);
-            await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
+                .ExecuteAffrowsAsync(cancellationToken);
+            await unitOfWork.CommitAsync(cancellationToken);
             MotteDiagnostics.IntegrationInbox.Add(1, new KeyValuePair<string, object?>("outcome", "processed"));
             MotteEventOutboxRunner.RecordDuration(started, "inbox_dispatch");
             return true;
@@ -184,7 +181,7 @@ public sealed class MotteEventInboxRunner(
         }
         catch (Exception exception)
         {
-            var discarded = await RecordFailureAsync(row, exception, now, target, tenantId, cancellationToken).ConfigureAwait(false);
+            var discarded = await RecordFailureAsync(row, exception, now, target, tenantId, cancellationToken);
             MotteDiagnostics.IntegrationInbox.Add(
                 1, new KeyValuePair<string, object?>("outcome", discarded ? "discarded" : "failed"));
             MotteEventOutboxRunner.RecordDuration(started, "inbox_dispatch");
@@ -206,7 +203,7 @@ public sealed class MotteEventInboxRunner(
         {
             try
             {
-                retryTenant = await MotteTenantScope.ResolveAsync(retryScope.ServiceProvider, tenantId, cancellationToken).ConfigureAwait(false);
+                retryTenant = await MotteTenantScope.ResolveAsync(retryScope.ServiceProvider, tenantId, cancellationToken);
             }
             catch (InvalidOperationException)
             {
@@ -234,8 +231,7 @@ public sealed class MotteEventInboxRunner(
             .Set(record => record.NextAttemptAt, discarded ? row.NextAttemptAt : now + backoff)
             .Set(record => record.CompletedAtUtc, discarded ? now : row.CompletedAtUtc)
             .Where(record => record.MessageId == row.MessageId && record.Status == MotteEventInboxRecord.Pending)
-            .ExecuteAffrowsAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .ExecuteAffrowsAsync(cancellationToken);
 
         if (discarded)
         {

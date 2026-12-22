@@ -51,8 +51,7 @@ internal sealed class MotteEventBusBacklogProbe(
         IReadOnlyList<TenantInfo?> targets;
         using (var resolverScope = scopeFactory.CreateScope())
         {
-            targets = await MotteTenantDatabaseTargets.ResolveAsync(resolverScope.ServiceProvider, cancellationToken)
-                .ConfigureAwait(false);
+            targets = await MotteTenantDatabaseTargets.ResolveAsync(resolverScope.ServiceProvider, cancellationToken);
         }
 
         long total = 0;
@@ -63,7 +62,7 @@ internal sealed class MotteEventBusBacklogProbe(
                 using var scope = scopeFactory.CreateScope();
                 using var tenant = scope.ServiceProvider.GetService<ICurrentTenant>()?.Change(target);
                 var orm = scope.ServiceProvider.GetRequiredService<QuickSqlOrm>();
-                total += await orm.Select<T>().Where(pending).CountAsync(cancellationToken).ConfigureAwait(false);
+                total += await orm.Select<T>().Where(pending).CountAsync(cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {

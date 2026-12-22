@@ -31,8 +31,7 @@ public sealed class MottePermissionGrantManager(
         var names = permissionNames.Distinct(StringComparer.Ordinal).ToArray();
         var existing = await db.PermissionGrants
             .Where(grant => grant.ProviderName == providerName && grant.ResourceId == resourceId)
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .ToListAsync(cancellationToken);
 
         var byName = new Dictionary<string, MottePermissionGrantRow>(StringComparer.Ordinal);
         foreach (var grant in existing)
@@ -59,8 +58,8 @@ public sealed class MottePermissionGrantManager(
             });
         }
 
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await InvalidateAsync(providerName, resourceId, cancellationToken).ConfigureAwait(false);
+        await db.SaveChangesAsync(cancellationToken);
+        await InvalidateAsync(providerName, resourceId, cancellationToken);
         return MotteResult.Success();
     }
 
@@ -76,8 +75,7 @@ public sealed class MottePermissionGrantManager(
             .Where(grant => grant.ProviderName == providerName && grant.ResourceId == resourceId && grant.IsGranted)
             .OrderBy(static grant => grant.PermissionName)
             .Select(static grant => grant.PermissionName)
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .ToListAsync(cancellationToken);
     }
 
     /// <inheritdoc />
@@ -90,15 +88,14 @@ public sealed class MottePermissionGrantManager(
         ArgumentException.ThrowIfNullOrWhiteSpace(resourceId);
         var rows = await db.PermissionGrants
             .Where(grant => grant.ProviderName == providerName && grant.ResourceId == resourceId)
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .ToListAsync(cancellationToken);
         foreach (var row in rows)
         {
             db.PermissionGrants.Remove(row);
         }
 
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await InvalidateAsync(providerName, resourceId, cancellationToken).ConfigureAwait(false);
+        await db.SaveChangesAsync(cancellationToken);
+        await InvalidateAsync(providerName, resourceId, cancellationToken);
         return MotteResult.Success();
     }
 
@@ -106,6 +103,6 @@ public sealed class MottePermissionGrantManager(
     {
         // The tenant sweep covers both user and role grants. A preceding per-user invalidation would only
         // repeat the same epoch bump and pattern scan for entries this sweep already removes.
-        await cache.InvalidateTenantAsync(currentTenant.Id, cancellationToken).ConfigureAwait(false);
+        await cache.InvalidateTenantAsync(currentTenant.Id, cancellationToken);
     }
 }

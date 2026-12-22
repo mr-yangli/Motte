@@ -21,14 +21,14 @@ public static class TenantCandidateResolver
         }
 
         var value = candidate.Trim();
-        var byKey = await store.FindByKeyAsync(value, cancellationToken).ConfigureAwait(false);
+        var byKey = await store.FindByKeyAsync(value, cancellationToken);
         if (byKey is not null)
         {
             return byKey;
         }
 
         return long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id)
-            ? await store.FindByIdAsync(id, cancellationToken).ConfigureAwait(false)
+            ? await store.FindByIdAsync(id, cancellationToken)
             : null;
     }
 }

@@ -46,7 +46,7 @@ public sealed class MotteAuditLoggingMiddleware(
         var writer = context.RequestServices.GetService<IMotteAuditLogWriter>();
         if (writer is null || !settings.IsEnabled || IsExcluded(context))
         {
-            await next(context).ConfigureAwait(false);
+            await next(context);
             return;
         }
 
@@ -55,7 +55,7 @@ public sealed class MotteAuditLoggingMiddleware(
 
         var request = context.Request;
         var parameters = settings.CaptureRequestParameters
-            ? await ReadParametersAsync(request, context.RequestAborted).ConfigureAwait(false)
+            ? await ReadParametersAsync(request, context.RequestAborted)
             : null;
         ResponseCapture? capture = settings.CaptureResponses ? new ResponseCapture(context, settings) : null;
         var started = Stopwatch.GetTimestamp();
@@ -69,7 +69,7 @@ public sealed class MotteAuditLoggingMiddleware(
                 context.Response.Body = capture;
             }
 
-            await next(context).ConfigureAwait(false);
+            await next(context);
         }
         catch (Exception exception)
         {
@@ -107,7 +107,7 @@ public sealed class MotteAuditLoggingMiddleware(
 
             try
             {
-                await CompleteAsync(writer, context, failure).ConfigureAwait(false);
+                await CompleteAsync(writer, context, failure);
             }
             finally
             {
@@ -143,7 +143,7 @@ public sealed class MotteAuditLoggingMiddleware(
                 result,
                 status,
                 failure is null ? null : DescribeFailure(failure),
-                CancellationToken.None).ConfigureAwait(false);
+                CancellationToken.None);
         }
         catch (Exception auditFailure) when (failure is not null)
         {
@@ -196,7 +196,7 @@ public sealed class MotteAuditLoggingMiddleware(
 
         if (request.HasJsonContentType() && request.ContentLength is null or > 0 and < MaximumBufferedBytes)
         {
-            await ReadBodyAsync(request, parameters, cancellationToken).ConfigureAwait(false);
+            await ReadBodyAsync(request, parameters, cancellationToken);
         }
 
         return parameters.HasValues ? parameters : null;
@@ -244,7 +244,7 @@ public sealed class MotteAuditLoggingMiddleware(
                     buffer = larger;
                 }
 
-                var read = await body.ReadAsync(buffer.AsMemory(total), cancellationToken).ConfigureAwait(false);
+                var read = await body.ReadAsync(buffer.AsMemory(total), cancellationToken);
                 if (read == 0)
                 {
                     break;
@@ -393,13 +393,13 @@ public sealed class MotteAuditLoggingMiddleware(
 
         public override async Task WriteAsync(byte[] source, int offset, int count, CancellationToken cancellationToken)
         {
-            await Original.WriteAsync(source, offset, count, cancellationToken).ConfigureAwait(false);
+            await Original.WriteAsync(source, offset, count, cancellationToken);
             Hold(source, offset, count);
         }
 
         public override async ValueTask WriteAsync(ReadOnlyMemory<byte> source, CancellationToken cancellationToken = default)
         {
-            await Original.WriteAsync(source, cancellationToken).ConfigureAwait(false);
+            await Original.WriteAsync(source, cancellationToken);
             if (Accepts(source.Length))
             {
                 buffer.Write(source.Span);

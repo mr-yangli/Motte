@@ -28,16 +28,14 @@ public sealed class MotteEventBoxRetentionParticipant(IOptions<MotteRetentionOpt
                 .OrderBy(record => record.CompletedAtUtc)
                 .Take(batchSize)
                 .Select(record => record.MessageId)
-                .ToListAsync(cancellationToken)
-                .ConfigureAwait(false);
+                .ToListAsync(cancellationToken);
             if (ids.Count > 0)
             {
                 deleted += await orm.Delete<MotteEventInboxRecord>()
                     .Where(record => ids.Contains(record.MessageId)
                         && record.Status != MotteEventInboxRecord.Pending
                         && record.CompletedAtUtc < cutoff)
-                    .ExecuteAffrowsAsync(cancellationToken)
-                    .ConfigureAwait(false);
+                    .ExecuteAffrowsAsync(cancellationToken);
             }
         }
 
@@ -50,16 +48,14 @@ public sealed class MotteEventBoxRetentionParticipant(IOptions<MotteRetentionOpt
                 .OrderBy(record => record.CreatedAtUtc)
                 .Take(remaining)
                 .Select(record => record.MessageId)
-                .ToListAsync(cancellationToken)
-                .ConfigureAwait(false);
+                .ToListAsync(cancellationToken);
             if (ids.Count > 0)
             {
                 deleted += await orm.Delete<MotteEventOutboxRecord>()
                     .Where(record => ids.Contains(record.MessageId)
                         && record.Status == MotteEventOutboxRecord.Abandoned
                         && record.CreatedAtUtc < cutoff)
-                    .ExecuteAffrowsAsync(cancellationToken)
-                    .ConfigureAwait(false);
+                    .ExecuteAffrowsAsync(cancellationToken);
             }
         }
 

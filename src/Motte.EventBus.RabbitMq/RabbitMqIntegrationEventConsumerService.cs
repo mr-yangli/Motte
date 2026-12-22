@@ -34,10 +34,10 @@ public sealed class RabbitMqIntegrationEventConsumerService(
             try
             {
                 var factory = new ConnectionFactory { Uri = new Uri(settings.ConnectionString!) };
-                connection = await factory.CreateConnectionAsync("motte-eventbus-consumer", stoppingToken).ConfigureAwait(false);
-                channel = await connection.CreateChannelAsync(cancellationToken: stoppingToken).ConfigureAwait(false);
-                await DeclareTopologyAsync(channel, settings, stoppingToken).ConfigureAwait(false);
-                await channel.BasicQosAsync(0, (ushort)settings.PrefetchCount, false, stoppingToken).ConfigureAwait(false);
+                connection = await factory.CreateConnectionAsync("motte-eventbus-consumer", stoppingToken);
+                channel = await connection.CreateChannelAsync(cancellationToken: stoppingToken);
+                await DeclareTopologyAsync(channel, settings, stoppingToken);
+                await channel.BasicQosAsync(0, (ushort)settings.PrefetchCount, false, stoppingToken);
 
                 var consumer = new AsyncEventingBasicConsumer(channel);
                 var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -45,7 +45,7 @@ public sealed class RabbitMqIntegrationEventConsumerService(
                 {
                     try
                     {
-                        await HandleMessageAsync(connection, channel, delivery, stoppingToken).ConfigureAwait(false);
+                        await HandleMessageAsync(connection, channel, delivery, stoppingToken);
                     }
                     catch (Exception exception)
                     {
@@ -67,9 +67,9 @@ public sealed class RabbitMqIntegrationEventConsumerService(
                     queue: settings.ClientName,
                     autoAck: false,
                     consumer: consumer,
-                    cancellationToken: stoppingToken).ConfigureAwait(false);
+                    cancellationToken: stoppingToken);
 
-                await closed.Task.WaitAsync(stoppingToken).ConfigureAwait(false);
+                await closed.Task.WaitAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -85,7 +85,7 @@ public sealed class RabbitMqIntegrationEventConsumerService(
                 {
                     try
                     {
-                        await channel.DisposeAsync().ConfigureAwait(false);
+                        await channel.DisposeAsync();
                     }
                     catch
                     {
@@ -96,7 +96,7 @@ public sealed class RabbitMqIntegrationEventConsumerService(
                 {
                     try
                     {
-                        await connection.DisposeAsync().ConfigureAwait(false);
+                        await connection.DisposeAsync();
                     }
                     catch
                     {
@@ -111,7 +111,7 @@ public sealed class RabbitMqIntegrationEventConsumerService(
 
             try
             {
-                await Task.Delay(settings.ReconnectDelay, stoppingToken).ConfigureAwait(false);
+                await Task.Delay(settings.ReconnectDelay, stoppingToken);
             }
             catch (OperationCanceledException)
             {
@@ -128,14 +128,14 @@ public sealed class RabbitMqIntegrationEventConsumerService(
             durable: true,
             autoDelete: false,
             arguments: null,
-            cancellationToken: cancellationToken).ConfigureAwait(false);
+            cancellationToken: cancellationToken);
         await channel.QueueDeclareAsync(
             queue: settings.ClientName,
             durable: true,
             exclusive: false,
             autoDelete: false,
             arguments: null,
-            cancellationToken: cancellationToken).ConfigureAwait(false);
+            cancellationToken: cancellationToken);
         if (settings.RetryEnabled)
         {
             await channel.QueueDeclareAsync(
@@ -148,14 +148,14 @@ public sealed class RabbitMqIntegrationEventConsumerService(
                     ["x-dead-letter-exchange"] = string.Empty,
                     ["x-dead-letter-routing-key"] = settings.ClientName,
                 },
-                cancellationToken: cancellationToken).ConfigureAwait(false);
+                cancellationToken: cancellationToken);
             await channel.QueueDeclareAsync(
                 queue: settings.DeadLetterQueueName,
                 durable: true,
                 exclusive: false,
                 autoDelete: false,
                 arguments: null,
-                cancellationToken: cancellationToken).ConfigureAwait(false);
+                cancellationToken: cancellationToken);
         }
 
         await channel.QueueBindAsync(
@@ -163,7 +163,7 @@ public sealed class RabbitMqIntegrationEventConsumerService(
             exchange: settings.ExchangeName,
             routingKey: settings.BindingKey,
             arguments: null,
-            cancellationToken: cancellationToken).ConfigureAwait(false);
+            cancellationToken: cancellationToken);
     }
 
     async Task HandleMessageAsync(
@@ -179,8 +179,8 @@ public sealed class RabbitMqIntegrationEventConsumerService(
             var envelope = MotteEventJson.DeserializeEnvelope(json);
             await using var scope = scopeFactory.CreateAsyncScope();
             var receiver = scope.ServiceProvider.GetRequiredService<IMotteEventReceiver>();
-            await receiver.ReceiveAsync(envelope, stoppingToken).ConfigureAwait(false);
-            await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, cancellationToken: CancellationToken.None).ConfigureAwait(false);
+            await receiver.ReceiveAsync(envelope, stoppingToken);
+            await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, cancellationToken: CancellationToken.None);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
@@ -188,7 +188,7 @@ public sealed class RabbitMqIntegrationEventConsumerService(
         }
         catch (Exception exception)
         {
-            await HandleFailureAsync(connection, channel, delivery, exception).ConfigureAwait(false);
+            await HandleFailureAsync(connection, channel, delivery, exception);
         }
         finally
         {
@@ -207,7 +207,7 @@ public sealed class RabbitMqIntegrationEventConsumerService(
         var settings = options.Value;
         if (!settings.RetryEnabled)
         {
-            await TryNackAsync(channel, delivery.DeliveryTag).ConfigureAwait(false);
+            await TryNackAsync(channel, delivery.DeliveryTag);
             MotteDiagnostics.IntegrationBrokerFailures.Add(1, new KeyValuePair<string, object?>("outcome", "requeued"));
             logger?.LogError(exception, "RabbitMQ delivery {MessageId} failed and was requeued.", delivery.BasicProperties?.MessageId);
             return;
@@ -252,15 +252,15 @@ public sealed class RabbitMqIntegrationEventConsumerService(
         properties.Headers = headers;
         try
         {
-            await using var retryChannel = await connection.CreateChannelAsync(cancellationToken: CancellationToken.None).ConfigureAwait(false);
+            await using var retryChannel = await connection.CreateChannelAsync(cancellationToken: CancellationToken.None);
             await retryChannel.BasicPublishAsync(
                 exchange: string.Empty,
                 routingKey: targetQueue,
                 mandatory: false,
                 basicProperties: properties,
                 body: delivery.Body,
-                cancellationToken: CancellationToken.None).ConfigureAwait(false);
-            await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, cancellationToken: CancellationToken.None).ConfigureAwait(false);
+                cancellationToken: CancellationToken.None);
+            await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, cancellationToken: CancellationToken.None);
             MotteDiagnostics.IntegrationBrokerFailures.Add(
                 1, new KeyValuePair<string, object?>("outcome", retryable ? "retry" : "dead_letter"));
             if (retryable)
@@ -286,7 +286,7 @@ public sealed class RabbitMqIntegrationEventConsumerService(
         catch (Exception retryException)
         {
             logger?.LogWarning(retryException, "Moving the failed delivery to {TargetQueue} failed; requeueing it.", targetQueue);
-            await TryNackAsync(channel, delivery.DeliveryTag).ConfigureAwait(false);
+            await TryNackAsync(channel, delivery.DeliveryTag);
         }
     }
 
@@ -294,7 +294,7 @@ public sealed class RabbitMqIntegrationEventConsumerService(
     {
         try
         {
-            await channel.BasicNackAsync(deliveryTag, multiple: false, requeue: true, cancellationToken: CancellationToken.None).ConfigureAwait(false);
+            await channel.BasicNackAsync(deliveryTag, multiple: false, requeue: true, cancellationToken: CancellationToken.None);
         }
         catch
         {

@@ -25,7 +25,7 @@ public sealed class MotteTenantResolutionMiddleware(RequestDelegate next)
         ICurrentTenant currentTenant,
         ILogger<MotteTenantResolutionMiddleware> logger)
     {
-        var resolution = await resolver.ResolveAsync(httpContext.RequestAborted).ConfigureAwait(false);
+        var resolution = await resolver.ResolveAsync(httpContext.RequestAborted);
         if (resolution.IsRejected)
         {
             // The client only sees that the tenant was refused; why it was refused stays in the log.
@@ -39,7 +39,7 @@ public sealed class MotteTenantResolutionMiddleware(RequestDelegate next)
                 StatusCodes.Status403Forbidden,
                 RejectedErrorCode,
                 "The requested tenant is not available for this subject.",
-                cancellationToken: httpContext.RequestAborted).ConfigureAwait(false);
+                cancellationToken: httpContext.RequestAborted);
             MotteDiagnostics.TenantResolutions.Add(
                 1, new KeyValuePair<string, object?>("outcome", "rejected"));
             return;
@@ -51,7 +51,7 @@ public sealed class MotteTenantResolutionMiddleware(RequestDelegate next)
                 "outcome", resolution.Tenant is null ? "anonymous" : "resolved"));
         using (currentTenant.Change(resolution.Tenant))
         {
-            await next(httpContext).ConfigureAwait(false);
+            await next(httpContext);
         }
     }
 }

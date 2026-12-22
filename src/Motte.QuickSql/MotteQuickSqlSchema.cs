@@ -23,7 +23,7 @@ public static class MotteQuickSqlSchema
         using var scope = services.CreateScope();
         var orm = RequireOrm(scope.ServiceProvider);
         RegisterEntities(scope.ServiceProvider, orm);
-        return await orm.SyncStructureAsync(cancellationToken).ConfigureAwait(false);
+        return await orm.SyncStructureAsync(cancellationToken);
     }
 
     /// <summary>Registers contributed entities without touching a database, for script generation.</summary>

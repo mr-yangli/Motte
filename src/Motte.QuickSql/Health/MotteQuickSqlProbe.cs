@@ -30,7 +30,7 @@ public sealed class MotteQuickSqlProbe(QuickSqlOrm orm) : IMotteDependencyProbe
     {
         try
         {
-            await orm.Ado.ExecuteScalarAsync("SELECT 1", null, cancellationToken).ConfigureAwait(false);
+            await orm.Ado.ExecuteScalarAsync("SELECT 1", null, cancellationToken);
             return MotteResult.Success();
         }
         catch (Exception exception) when (exception is not OperationCanceledException)

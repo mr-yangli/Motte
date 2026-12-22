@@ -725,7 +725,7 @@ public sealed class MotteApplicationEndpointGenerator : IIncrementalGenerator
         {
             source.Append("            await ")
                 .Append(invocation)
-                .AppendLine(".ConfigureAwait(false);")
+                .AppendLine(";")
                 .AppendLine("            return global::Microsoft.AspNetCore.Http.Results.Json(")
                 .Append("                global::Motte.AspNetCore.Http.MotteApiEnvelope<object?>.Succeeded(null, ")
                 .Append(httpContextName)
@@ -737,7 +737,7 @@ public sealed class MotteApplicationEndpointGenerator : IIncrementalGenerator
                 .Append(resultName)
                 .Append(" = await ")
                 .Append(invocation)
-                .AppendLine(".ConfigureAwait(false);")
+                .AppendLine(";")
                 .Append("            return global::Motte.AspNetCore.Http.MotteApiResultExtensions.ToApiResult(")
                 .Append(resultName)
                 .Append(", ")
@@ -750,7 +750,7 @@ public sealed class MotteApplicationEndpointGenerator : IIncrementalGenerator
                 .Append(valueName)
                 .Append(" = await ")
                 .Append(invocation)
-                .AppendLine(".ConfigureAwait(false);")
+                .AppendLine(";")
                 .AppendLine("            return global::Microsoft.AspNetCore.Http.Results.Json(")
                 .Append("                global::Motte.AspNetCore.Http.MotteApiEnvelope<")
                 .Append(endpoint.PayloadType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))
@@ -1086,7 +1086,7 @@ public sealed class MotteApplicationEndpointGenerator : IIncrementalGenerator
                     parameter.BindingName ?? parameter.Symbol.Name, quote: true))
                 .AppendLine(",")
                 .Append("                ").Append(cancellationTokenExpression)
-                .AppendLine(").ConfigureAwait(false);");
+                .AppendLine(");");
         }
 
         var parameterType = parameter.Symbol.Type;
@@ -1121,7 +1121,7 @@ public sealed class MotteApplicationEndpointGenerator : IIncrementalGenerator
                 .AppendLine("            {")
                 .Append("                await ")
                 .Append(validationCall)
-                .AppendLine(".ConfigureAwait(false);")
+                .AppendLine(";")
                 .AppendLine("            }");
 
             if (parameterType.IsReferenceType
@@ -1146,7 +1146,7 @@ public sealed class MotteApplicationEndpointGenerator : IIncrementalGenerator
 
         source.Append("            await ")
             .Append(validationCall)
-            .AppendLine(".ConfigureAwait(false);");
+            .AppendLine(";");
     }
 
     /// <summary>

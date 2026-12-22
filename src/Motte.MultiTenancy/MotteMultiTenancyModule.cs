@@ -39,7 +39,7 @@ public sealed class MotteMultiTenancyModule : MotteModule
         options.Validate();
         using var scope = context.Services.CreateScope();
         var store = scope.ServiceProvider.GetRequiredService<ITenantStore>();
-        await store.GetListAsync(cancellationToken).ConfigureAwait(false);
+        await store.GetListAsync(cancellationToken);
 
         // Allowing a client to name a tenant without membership data would make the header the only
         // barrier between tenants, so the host must supply a validator that reads authoritative records.

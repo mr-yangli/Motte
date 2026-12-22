@@ -1,4 +1,6 @@
 <Project>
+  <Import Project="$(MSBuildThisFileDirectory)configureawait.props"
+          Condition="'$(MSBuildProjectName)' != 'Motte.Core.Tests' And '$(MSBuildProjectName)' != 'Motte.Generators'" />
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <LangVersion>preview</LangVersion>

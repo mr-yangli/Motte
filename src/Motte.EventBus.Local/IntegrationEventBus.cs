@@ -48,11 +48,11 @@ public sealed class IntegrationEventBus(
             && services.GetService<IMotteUnitOfWorkManager>()?.Current is not null
             && services.GetService<IMotteIntegrationEventOutbox>() is { } outbox)
         {
-            await outbox.EnqueueAsync(envelope, cancellationToken).ConfigureAwait(false);
+            await outbox.EnqueueAsync(envelope, cancellationToken);
             return;
         }
 
-        await transport.PublishAsync(envelope, cancellationToken).ConfigureAwait(false);
+        await transport.PublishAsync(envelope, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -67,7 +67,7 @@ public sealed class IntegrationEventBus(
         }
         else
         {
-            var tenant = await MotteTenantScope.ResolveAsync(services, envelope.TenantId, cancellationToken).ConfigureAwait(false);
+            var tenant = await MotteTenantScope.ResolveAsync(services, envelope.TenantId, cancellationToken);
             tenantScope = currentTenant.Change(tenant);
         }
 
@@ -78,11 +78,11 @@ public sealed class IntegrationEventBus(
         {
             if (options.Value.InboxEnabled && services.GetService<IMotteIntegrationEventInbox>() is { } inbox)
             {
-                await inbox.EnqueueAsync(envelope, cancellationToken).ConfigureAwait(false);
+                await inbox.EnqueueAsync(envelope, cancellationToken);
                 return;
             }
 
-            await DispatchAsync(envelope, cancellationToken).ConfigureAwait(false);
+            await DispatchAsync(envelope, cancellationToken);
         }
         finally
         {
@@ -110,7 +110,7 @@ public sealed class IntegrationEventBus(
         foreach (var handler in ResolveHandlers(eventType))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            await handler.HandleAsync(eventData, cancellationToken).ConfigureAwait(false);
+            await handler.HandleAsync(eventData, cancellationToken);
         }
     }
 

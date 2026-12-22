@@ -18,8 +18,8 @@ public sealed class MottePermissionCache(
     /// <inheritdoc />
     public async ValueTask<long> GetStateAsync(long? tenantId, string? userId, CancellationToken cancellationToken)
     {
-        var epoch = await GetEpochAsync(tenantId, cancellationToken).ConfigureAwait(false);
-        var generation = await GetGenerationAsync(userId, cancellationToken).ConfigureAwait(false);
+        var epoch = await GetEpochAsync(tenantId, cancellationToken);
+        var generation = await GetGenerationAsync(userId, cancellationToken);
         return Combine(epoch, generation);
     }
 
@@ -41,8 +41,7 @@ public sealed class MottePermissionCache(
             return 0L;
         }
 
-        var stored = await cache.HashGetAsync(GenerationKey(userId), EpochField, cancellationToken)
-            .ConfigureAwait(false);
+        var stored = await cache.HashGetAsync(GenerationKey(userId), EpochField, cancellationToken);
         return long.TryParse(stored, NumberStyles.Integer, CultureInfo.InvariantCulture, out var generation)
             ? generation
             : 0L;
@@ -56,7 +55,7 @@ public sealed class MottePermissionCache(
         // A hash field rather than a plain counter: the cache contract stores typed values as an envelope,
         // while a counter written by INCR is a bare number, and reading one through the other path would
         // fail on a shared provider. HINCRBY is atomic and reads back as text on every provider.
-        var stored = await cache.HashGetAsync(EpochKey(tenantId), EpochField, cancellationToken).ConfigureAwait(false);
+        var stored = await cache.HashGetAsync(EpochKey(tenantId), EpochField, cancellationToken);
         return long.TryParse(stored, NumberStyles.Integer, CultureInfo.InvariantCulture, out var epoch) ? epoch : 0L;
     }
 
@@ -69,7 +68,7 @@ public sealed class MottePermissionCache(
     {
         var entry = await cache.GetAsync<HashSet<string>>(
             BuildKey(tenantId, userId, state),
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken);
         return entry?.Value;
     }
 
@@ -106,11 +105,10 @@ public sealed class MottePermissionCache(
         // cross-tenant session retires the entries it actually means to. Bumping the ambient epoch instead
         // would invalidate every subject in that one tenant and still leave other tenants' in-flight
         // computations free to write a stale answer back.
-        await cache.HashIncrementAsync(GenerationKey(userId), EpochField, 1, cancellationToken)
-            .ConfigureAwait(false);
+        await cache.HashIncrementAsync(GenerationKey(userId), EpochField, 1, cancellationToken);
         await cache.RemoveByPatternAsync(
             MotteCacheKey.Build(Area, Name, "*", "*", UserSegment(EscapeGlob(userId))),
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken);
     }
 
     /// <summary>
@@ -144,10 +142,10 @@ public sealed class MottePermissionCache(
     public async ValueTask InvalidateTenantAsync(long? tenantId, CancellationToken cancellationToken)
     {
         MottePermissionInvalidation.Invalidate();
-        await BumpAsync(tenantId, cancellationToken).ConfigureAwait(false);
+        await BumpAsync(tenantId, cancellationToken);
         await cache.RemoveByPatternAsync(
             MotteCacheKey.Build(Area, Name, "*", TenantSegment(tenantId), "*"),
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken);
     }
 
     /// <inheritdoc />
@@ -158,7 +156,7 @@ public sealed class MottePermissionCache(
     }
 
     async ValueTask BumpAsync(long? tenantId, CancellationToken cancellationToken)
-        => await cache.HashIncrementAsync(EpochKey(tenantId), EpochField, 1, cancellationToken).ConfigureAwait(false);
+        => await cache.HashIncrementAsync(EpochKey(tenantId), EpochField, 1, cancellationToken);
 
     static string EpochKey(long? tenantId) => MotteCacheKey.Build(Area, Epoch, TenantSegment(tenantId));
 

@@ -42,17 +42,17 @@ public sealed class MotteSettingManager(
         var key = CacheKey(definition);
         if (UseCache(definition))
         {
-            var cached = await cache!.GetAsync<string>(key, cancellationToken).ConfigureAwait(false);
+            var cached = await cache!.GetAsync<string>(key, cancellationToken);
             if (cached is not null)
             {
                 return cached.Value;
             }
         }
 
-        var value = await ResolveAsync(definition, cancellationToken).ConfigureAwait(false);
+        var value = await ResolveAsync(definition, cancellationToken);
         if (UseCache(definition))
         {
-            await cache!.SetAsync(key, value, CacheDuration, cancellationToken).ConfigureAwait(false);
+            await cache!.SetAsync(key, value, CacheDuration, cancellationToken);
         }
 
         return value;
@@ -65,7 +65,7 @@ public sealed class MotteSettingManager(
         CancellationToken cancellationToken = default)
     {
         var definition = definitions.Get(name);
-        var text = await GetAsync(name, cancellationToken).ConfigureAwait(false);
+        var text = await GetAsync(name, cancellationToken);
         if (text is null)
         {
             return fallback;
@@ -98,7 +98,7 @@ public sealed class MotteSettingManager(
         // per-name cache is deliberately bypassed: this is a management read, and asking the cache 100
         // questions to answer one screen would cost more than the single query it avoids.
         var subject = currentUser.IsAuthenticated ? currentUser.Id : null;
-        var rows = await store.GetAllAsync(currentTenant.Id, subject, cancellationToken).ConfigureAwait(false);
+        var rows = await store.GetAllAsync(currentTenant.Id, subject, cancellationToken);
 
         var host = new Dictionary<string, string>(StringComparer.Ordinal);
         var tenant = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -151,8 +151,8 @@ public sealed class MotteSettingManager(
         var definition = definitions.Get(name);
         definition.Validate(value);
         var tenantId = WriteTarget(definition);
-        await store.SetAsync(name, value, tenantId, null, cancellationToken).ConfigureAwait(false);
-        await InvalidateAsync(definition, tenantId, null, cancellationToken).ConfigureAwait(false);
+        await store.SetAsync(name, value, tenantId, null, cancellationToken);
+        await InvalidateAsync(definition, tenantId, null, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -170,8 +170,8 @@ public sealed class MotteSettingManager(
             throw new MotteSettingScopeException(name, definition.Scope);
         }
 
-        await store.SetAsync(name, value, currentTenant.Id, userId, cancellationToken).ConfigureAwait(false);
-        await InvalidateAsync(definition, currentTenant.Id, userId, cancellationToken).ConfigureAwait(false);
+        await store.SetAsync(name, value, currentTenant.Id, userId, cancellationToken);
+        await InvalidateAsync(definition, currentTenant.Id, userId, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -179,8 +179,8 @@ public sealed class MotteSettingManager(
     {
         var definition = definitions.Get(name);
         var tenantId = WriteTarget(definition);
-        await store.DeleteAsync(name, tenantId, null, cancellationToken).ConfigureAwait(false);
-        await InvalidateAsync(definition, tenantId, null, cancellationToken).ConfigureAwait(false);
+        await store.DeleteAsync(name, tenantId, null, cancellationToken);
+        await InvalidateAsync(definition, tenantId, null, cancellationToken);
     }
 
     async ValueTask<string?> ResolveAsync(MotteSettingDefinition definition, CancellationToken cancellationToken)
@@ -188,7 +188,7 @@ public sealed class MotteSettingManager(
         var userId = SubjectId(definition);
         if (userId is not null)
         {
-            var own = await store.GetAsync(definition.Name, currentTenant.Id, userId, cancellationToken).ConfigureAwait(false);
+            var own = await store.GetAsync(definition.Name, currentTenant.Id, userId, cancellationToken);
             if (own is not null)
             {
                 return own;
@@ -197,14 +197,14 @@ public sealed class MotteSettingManager(
 
         if (currentTenant.IsAvailable)
         {
-            var tenant = await store.GetAsync(definition.Name, currentTenant.Id, null, cancellationToken).ConfigureAwait(false);
+            var tenant = await store.GetAsync(definition.Name, currentTenant.Id, null, cancellationToken);
             if (tenant is not null)
             {
                 return tenant;
             }
         }
 
-        var host = await store.GetAsync(definition.Name, null, null, cancellationToken).ConfigureAwait(false);
+        var host = await store.GetAsync(definition.Name, null, null, cancellationToken);
         if (host is not null)
         {
             return host;
@@ -267,8 +267,7 @@ public sealed class MotteSettingManager(
             // This row is read by exactly one subject in one tenant, so one key moves. A prefix would also
             // match a subject whose identifier merely starts with this one, which is the "user:1 deletes
             // user:10" mistake the key format exists to avoid.
-            await cache.RemoveAsync($"{name}:{TenantSegment(tenantId)}:u{userId}", cancellationToken)
-                .ConfigureAwait(false);
+            await cache.RemoveAsync($"{name}:{TenantSegment(tenantId)}:u{userId}", cancellationToken);
             return;
         }
 
@@ -277,6 +276,6 @@ public sealed class MotteSettingManager(
         // is enough. Cutting on the writer's own scope pair instead would leave every fall-through reader
         // serving the old value until its entry expired.
         var prefix = tenantId is null ? $"{name}:" : $"{name}:{TenantSegment(tenantId)}:";
-        await cache.RemoveByPrefixAsync(prefix, cancellationToken).ConfigureAwait(false);
+        await cache.RemoveByPrefixAsync(prefix, cancellationToken);
     }
 }

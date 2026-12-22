@@ -368,7 +368,7 @@ public sealed class MotteRetentionTests : IDisposable
         var keys = await scope.ServiceProvider.GetRequiredService<IMotteCrossTenantScope>().RunAsync(
             "retention-test-read",
             (session, token) => new ValueTask<List<TKey>>(session.Orm.Select<T>().Select(selector).ToListAsync(token)),
-            TestContext.Current.CancellationToken).ConfigureAwait(false);
+            TestContext.Current.CancellationToken);
         keys.Sort();
         return [.. keys];
     }

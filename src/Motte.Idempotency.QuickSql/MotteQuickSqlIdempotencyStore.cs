@@ -47,8 +47,7 @@ public sealed class MotteQuickSqlIdempotencyStore(
             {
                 var existing = await orm.Select<MotteIdempotencyRecord>()
                     .Where(record => record.Id == id)
-                    .FirstOrDefaultAsync(cancellationToken)
-                    .ConfigureAwait(false);
+                    .FirstOrDefaultAsync(cancellationToken);
 
                 var decision = Decide(existing, fingerprint, now);
                 if (decision is not null)
@@ -69,7 +68,7 @@ public sealed class MotteQuickSqlIdempotencyStore(
                             Status = MotteIdempotencyRecord.InProgress,
                             ExpiresAt = expires,
                             CreatedAt = now,
-                        }).ExecuteAffrowsAsync(cancellationToken).ConfigureAwait(false);
+                        }).ExecuteAffrowsAsync(cancellationToken);
                         return new MotteIdempotencyAcquisition(MotteIdempotencyAcquisitionStatus.Acquired, leaseId);
                     }
                     catch (Exception exception) when (attempt == 0 && exception is not OperationCanceledException)
@@ -94,7 +93,7 @@ public sealed class MotteQuickSqlIdempotencyStore(
                     .Set(record => record.ResponseBody, (byte[]?)null)
                     .Set(record => record.ResponseHeaders, "{}")
                     .Where(record => record.Id == id && record.LeaseId == existing!.LeaseId)
-                    .ExecuteAffrowsAsync(cancellationToken).ConfigureAwait(false);
+                    .ExecuteAffrowsAsync(cancellationToken);
                 if (affected > 0)
                 {
                     return new MotteIdempotencyAcquisition(MotteIdempotencyAcquisitionStatus.Acquired, leaseId);
@@ -138,8 +137,7 @@ public sealed class MotteQuickSqlIdempotencyStore(
             .Where(record => record.Id == id
                 && record.LeaseId == leaseId
                 && record.Status == MotteIdempotencyRecord.InProgress)
-            .ExecuteAffrowsAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .ExecuteAffrowsAsync(cancellationToken);
     }
 
     /// <inheritdoc />
@@ -178,7 +176,7 @@ public sealed class MotteQuickSqlIdempotencyStore(
                 return;
             }
 
-            var affected = await WriteCompletionAsync(orm, snapshot, cancellationToken).ConfigureAwait(false);
+            var affected = await WriteCompletionAsync(orm, snapshot, cancellationToken);
             if (affected == 0)
             {
                 throw new MotteIdempotencyStoreUnavailableException(
@@ -284,7 +282,7 @@ public sealed class MotteQuickSqlIdempotencyStore(
                 return;
             }
 
-            var affected = await WriteCompletionAsync(orm, snapshot, cancellationToken).ConfigureAwait(false);
+            var affected = await WriteCompletionAsync(orm, snapshot, cancellationToken);
             if (affected == 0)
             {
                 // Failing the save fails the whole unit of work, so no business write can commit with a

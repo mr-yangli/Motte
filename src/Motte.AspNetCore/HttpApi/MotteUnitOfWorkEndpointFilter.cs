@@ -55,7 +55,7 @@ public sealed class MotteUnitOfWorkEndpointFilter(
             || metadata?.IsDisabled == true
             || (!settings.UnitOfWorkEnabled && metadata is null))
         {
-            return await next(context).ConfigureAwait(false);
+            return await next(context);
         }
 
         var cancellationToken = httpContext.RequestAborted;
@@ -64,31 +64,30 @@ public sealed class MotteUnitOfWorkEndpointFilter(
         // A boundary the endpoint already has is joined; opening the first one is what this filter owns.
         var unitOfWork = ownsBoundary
             ? await manager.BeginAsync(MotteUnitOfWorkRejection.ResolveBoundary(settings, httpContext), cancellationToken)
-                .ConfigureAwait(false)
             : manager.Current!;
 
         try
         {
-            var result = await next(context).ConfigureAwait(false);
+            var result = await next(context);
             if (ownsBoundary)
             {
                 // Before the response is written: a failed commit must surface as an error envelope rather
                 // than as a success body that describes data that never landed.
-                await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false);
+                await unitOfWork.CommitAsync(cancellationToken);
             }
 
             return result;
         }
         catch (Exception exception) when (ownsBoundary && !unitOfWork.IsCompleted)
         {
-            await SettleAfterFailureAsync(httpContext, unitOfWork, exception).ConfigureAwait(false);
+            await SettleAfterFailureAsync(httpContext, unitOfWork, exception);
             throw;
         }
         finally
         {
             if (ownsBoundary)
             {
-                await unitOfWork.DisposeAsync().ConfigureAwait(false);
+                await unitOfWork.DisposeAsync();
             }
         }
     }
@@ -105,11 +104,11 @@ public sealed class MotteUnitOfWorkEndpointFilter(
             // lives with the idempotency middleware too, because either one may own this boundary.
             if (MotteUnitOfWorkRejection.KeepsRecordedWork(httpContext, failure))
             {
-                await unitOfWork.CommitAsync(CancellationToken.None).ConfigureAwait(false);
+                await unitOfWork.CommitAsync(CancellationToken.None);
                 return;
             }
 
-            await unitOfWork.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            await unitOfWork.RollbackAsync(CancellationToken.None);
         }
         catch (Exception settlementFailure)
         {

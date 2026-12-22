@@ -110,6 +110,6 @@ public static class MotteRateLimitingServiceCollectionExtensions
             cancellationToken: cancellationToken,
             configureHeaders: retryAfterHeader is null
                 ? null
-                : headers => headers.RetryAfter = retryAfterHeader).ConfigureAwait(false);
+                : headers => headers.RetryAfter = retryAfterHeader);
     }
 }

@@ -42,7 +42,7 @@ public sealed class RsaCryptoProvider : IRsaCryptoProvider
     /// <inheritdoc />
     public async ValueTask<string> GetPublicKeyPemAsync(CancellationToken cancellationToken = default)
     {
-        await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
+        await EnsureInitializedAsync(cancellationToken);
         return _publicKeyPem!;
     }
 
@@ -50,14 +50,14 @@ public sealed class RsaCryptoProvider : IRsaCryptoProvider
     public async ValueTask<byte[]> DecryptSessionKeyAsync(
         string encryptedKeyBase64,
         CancellationToken cancellationToken = default)
-        => await DecryptAsync(encryptedKeyBase64, cancellationToken).ConfigureAwait(false);
+        => await DecryptAsync(encryptedKeyBase64, cancellationToken);
 
     /// <inheritdoc />
     public async ValueTask<byte[]> DecryptAsync(
         string ciphertextBase64,
         CancellationToken cancellationToken = default)
     {
-        await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
+        await EnsureInitializedAsync(cancellationToken);
         return _rsa!.Decrypt(Convert.FromBase64String(ciphertextBase64), RSAEncryptionPadding.OaepSHA256);
     }
 
@@ -68,7 +68,7 @@ public sealed class RsaCryptoProvider : IRsaCryptoProvider
             return;
         }
 
-        await _sync.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await _sync.WaitAsync(cancellationToken);
         try
         {
             if (IsFresh())
@@ -92,9 +92,8 @@ public sealed class RsaCryptoProvider : IRsaCryptoProvider
                 return;
             }
 
-            var entry = await _cache.GetAsync<CryptoRsaKeyCacheItem>(RsaKeyCacheKey, cancellationToken)
-                .ConfigureAwait(false);
-            var cached = entry?.Value ?? await GenerateAsync(cancellationToken).ConfigureAwait(false);
+            var entry = await _cache.GetAsync<CryptoRsaKeyCacheItem>(RsaKeyCacheKey, cancellationToken);
+            var cached = entry?.Value ?? await GenerateAsync(cancellationToken);
             Adopt(cached);
             Interlocked.Exchange(ref _checkedAtTicks, _timeProvider.GetUtcNow().Ticks);
         }
@@ -111,8 +110,7 @@ public sealed class RsaCryptoProvider : IRsaCryptoProvider
 
     private async Task<CryptoRsaKeyCacheItem> GenerateAsync(CancellationToken cancellationToken)
     {
-        var cached = await _cache.GetAsync<CryptoRsaKeyCacheItem>(RsaKeyCacheKey, cancellationToken)
-            .ConfigureAwait(false);
+        var cached = await _cache.GetAsync<CryptoRsaKeyCacheItem>(RsaKeyCacheKey, cancellationToken);
         if (cached?.Value is { } existing)
         {
             return existing;
@@ -125,7 +123,7 @@ public sealed class RsaCryptoProvider : IRsaCryptoProvider
             PublicKeyPem = generated.ExportSubjectPublicKeyInfoPem(),
             PrivateKeyPem = generated.ExportPkcs8PrivateKeyPem(),
         };
-        await _cache.SetAsync(RsaKeyCacheKey, item, KeyCacheTtl, cancellationToken).ConfigureAwait(false);
+        await _cache.SetAsync(RsaKeyCacheKey, item, KeyCacheTtl, cancellationToken);
         return item;
     }
 

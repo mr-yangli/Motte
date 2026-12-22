@@ -32,7 +32,7 @@ public sealed class MotteRedisProbe(IMotteCache cache) : IMotteDependencyProbe
     {
         try
         {
-            await cache.KeyExistsAsync("motte:health:probe", cancellationToken).ConfigureAwait(false);
+            await cache.KeyExistsAsync("motte:health:probe", cancellationToken);
             return MotteResult.Success();
         }
         catch (Exception exception) when (exception is not OperationCanceledException)

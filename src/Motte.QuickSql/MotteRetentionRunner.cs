@@ -66,12 +66,11 @@ public sealed class MotteRetentionRunner(
         var gate = gateScope.ServiceProvider.GetService<IMotteRetentionGate>();
         if (gate is null)
         {
-            return await RunPassAsync(registered, cancellationToken).ConfigureAwait(false);
+            return await RunPassAsync(registered, cancellationToken);
         }
 
         var permit = await gate
-            .TryAcquireAsync(LeaseName, options.Value.Interval, cancellationToken)
-            .ConfigureAwait(false);
+            .TryAcquireAsync(LeaseName, options.Value.Interval, cancellationToken);
         if (permit is null)
         {
             // Standing down is the intended behavior, not a failure worth an error on every interval.
@@ -83,13 +82,13 @@ public sealed class MotteRetentionRunner(
 
         try
         {
-            return await RunPassAsync(registered, cancellationToken).ConfigureAwait(false);
+            return await RunPassAsync(registered, cancellationToken);
         }
         finally
         {
             try
             {
-                await gate.ReleaseAsync(permit, CancellationToken.None).ConfigureAwait(false);
+                await gate.ReleaseAsync(permit, CancellationToken.None);
             }
             catch (Exception releaseFailure)
             {
@@ -108,7 +107,7 @@ public sealed class MotteRetentionRunner(
     {
         var settings = options.Value;
         var removed = 0;
-        foreach (var target in await ResolveTargetsAsync(cancellationToken).ConfigureAwait(false))
+        foreach (var target in await ResolveTargetsAsync(cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -126,8 +125,7 @@ public sealed class MotteRetentionRunner(
                 .RunAsync(
                     Purpose,
                     (session, token) => PurgeAsync(registered, session, utcNow, settings, token),
-                    cancellationToken)
-                .ConfigureAwait(false);
+                    cancellationToken);
         }
 
         return removed;
@@ -137,7 +135,7 @@ public sealed class MotteRetentionRunner(
     async ValueTask<IReadOnlyList<TenantInfo?>> ResolveTargetsAsync(CancellationToken cancellationToken)
     {
         using var scope = scopeFactory.CreateScope();
-        return await MotteTenantDatabaseTargets.ResolveAsync(scope.ServiceProvider, cancellationToken).ConfigureAwait(false);
+        return await MotteTenantDatabaseTargets.ResolveAsync(scope.ServiceProvider, cancellationToken);
     }
 
     async ValueTask<int> PurgeAsync(
@@ -151,7 +149,7 @@ public sealed class MotteRetentionRunner(
         foreach (var participant in registered)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            removed += await PurgeAsync(participant, session, utcNow, settings, cancellationToken).ConfigureAwait(false);
+            removed += await PurgeAsync(participant, session, utcNow, settings, cancellationToken);
         }
 
         return removed;
@@ -170,8 +168,7 @@ public sealed class MotteRetentionRunner(
             for (var batch = 0; batch < settings.MaxBatchesPerRun; batch++)
             {
                 var deleted = await participant
-                    .PurgeAsync(session, utcNow, settings.BatchSize, cancellationToken)
-                    .ConfigureAwait(false);
+                    .PurgeAsync(session, utcNow, settings.BatchSize, cancellationToken);
                 count += deleted;
 
                 // A short batch reached the end of what is expired. A full one may have more behind it,

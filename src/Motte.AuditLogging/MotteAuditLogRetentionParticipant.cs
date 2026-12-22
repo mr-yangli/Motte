@@ -50,8 +50,7 @@ public sealed class MotteAuditLogRetentionParticipant(
             .OrderBy(record => record.ExecutionTime)
             .Take(batchSize)
             .Select(record => record.Id)
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .ToListAsync(cancellationToken);
         if (keys.Count == 0)
         {
             return 0;
@@ -66,16 +65,13 @@ public sealed class MotteAuditLogRetentionParticipant(
         // root, and the transaction makes that exact rather than merely likely.
         await orm.Delete<MotteAuditLogChangeRecord>()
             .Where(change => keys.Contains(change.AuditLogId))
-            .ExecuteAffrowsAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .ExecuteAffrowsAsync(cancellationToken);
         await orm.Delete<MotteAuditLogActionRecord>()
             .Where(action => keys.Contains(action.AuditLogId))
-            .ExecuteAffrowsAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .ExecuteAffrowsAsync(cancellationToken);
         await orm.Delete<MotteAuditLogErrorRecord>()
             .Where(error => keys.Contains(error.AuditLogId))
-            .ExecuteAffrowsAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .ExecuteAffrowsAsync(cancellationToken);
 
         // The cutoff is repeated on the delete: the selected rows cannot grow younger, but a delete is
         // cheap to make true on its own.
@@ -83,8 +79,7 @@ public sealed class MotteAuditLogRetentionParticipant(
             .Where(record => keys.Contains(record.Id)
                 && record.Application == application
                 && record.ExecutionTime < cutoff)
-            .ExecuteAffrowsAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .ExecuteAffrowsAsync(cancellationToken);
         transaction.Commit();
         return removed;
     }

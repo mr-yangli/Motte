@@ -46,8 +46,7 @@ public sealed class MotteBlobRetentionParticipant(
             .Where(record => record.CreationTime < cutoff)
             .OrderBy(record => record.CreationTime)
             .Take(batchSize)
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .ToListAsync(cancellationToken);
         if (rows.Count == 0)
         {
             return 0;
@@ -74,7 +73,7 @@ public sealed class MotteBlobRetentionParticipant(
 
             // A provider that refuses the delete still loses its row: the row is what the policy governs, and
             // keeping it would make every later pass retry the same object forever.
-            await provider.DeleteAsync(row.Container, row.Key, cancellationToken).ConfigureAwait(false);
+            await provider.DeleteAsync(row.Container, row.Key, cancellationToken);
         }
 
         if (unreachable > 0)
@@ -91,7 +90,6 @@ public sealed class MotteBlobRetentionParticipant(
         // that one would delete an object that is no longer expired.
         return await orm.Delete<MotteBlobRecord>()
             .Where(record => ids.Contains(record.Id) && record.CreationTime < cutoff)
-            .ExecuteAffrowsAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .ExecuteAffrowsAsync(cancellationToken);
     }
 }

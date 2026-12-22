@@ -91,8 +91,7 @@ public sealed class MotteValidationService<T> : IMotteValidationService<T>
             cancellationToken.ThrowIfCancellationRequested();
 
             var validationErrors = await validator
-                .ValidateAsync(instance, cancellationToken)
-                .ConfigureAwait(false);
+                .ValidateAsync(instance, cancellationToken);
 
             if (validationErrors is null)
             {

@@ -249,7 +249,7 @@ public sealed class MotteAuditLogWriter(
 
         try
         {
-            await WriteRowsAsync(result, statusCode, failureMessage, cancellationToken).ConfigureAwait(false);
+            await WriteRowsAsync(result, statusCode, failureMessage, cancellationToken);
         }
         catch (Exception exception) when (settings.HideFailures)
         {
@@ -308,18 +308,17 @@ public sealed class MotteAuditLogWriter(
                 : update
                     .Set(record => record.Result, entry.Result)
                     .Set(record => record.FailureMessage, entry.FailureMessage))
-                .ExecuteAffrowsAsync(cancellationToken)
-                .ConfigureAwait(false);
+                .ExecuteAffrowsAsync(cancellationToken);
         }
         else
         {
-            await orm.Insert(entry).ExecuteAffrowsAsync(cancellationToken).ConfigureAwait(false);
+            await orm.Insert(entry).ExecuteAffrowsAsync(cancellationToken);
             _rootWritten = true;
         }
 
-        await WriteChangesAsync(entry, cancellationToken).ConfigureAwait(false);
-        await WriteActionsAsync(entry, cancellationToken).ConfigureAwait(false);
-        await WriteErrorsAsync(entry, cancellationToken).ConfigureAwait(false);
+        await WriteChangesAsync(entry, cancellationToken);
+        await WriteActionsAsync(entry, cancellationToken);
+        await WriteErrorsAsync(entry, cancellationToken);
     }
 
     /// <summary>
@@ -488,7 +487,7 @@ public sealed class MotteAuditLogWriter(
         }
 
         _changes.Clear();
-        await InsertRowsAsync(rows, cancellationToken).ConfigureAwait(false);
+        await InsertRowsAsync(rows, cancellationToken);
     }
 
     /// <summary>Writes child rows in one statement. A single row keeps the single-row path, which is cheaper than a multi-value one.</summary>
@@ -543,7 +542,7 @@ public sealed class MotteAuditLogWriter(
         }
 
         _actions.Clear();
-        await InsertRowsAsync(rows, cancellationToken).ConfigureAwait(false);
+        await InsertRowsAsync(rows, cancellationToken);
     }
 
     async ValueTask WriteErrorsAsync(MotteAuditLogRecord entry, CancellationToken cancellationToken)
@@ -579,7 +578,7 @@ public sealed class MotteAuditLogWriter(
 
         _lastErrorOrdinal = ordinal;
         _errors.Clear();
-        await InsertRowsAsync(rows, cancellationToken).ConfigureAwait(false);
+        await InsertRowsAsync(rows, cancellationToken);
     }
 
     static IEnumerable<Exception> Flatten(IEnumerable<Exception> errors)

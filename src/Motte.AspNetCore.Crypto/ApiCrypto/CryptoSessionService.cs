@@ -27,8 +27,7 @@ internal sealed class CryptoSessionService(
         byte[] rawKey;
         try
         {
-            rawKey = await rsaCryptoProvider.DecryptSessionKeyAsync(encryptedKeyBase64, cancellationToken)
-                .ConfigureAwait(false);
+            rawKey = await rsaCryptoProvider.DecryptSessionKeyAsync(encryptedKeyBase64, cancellationToken);
         }
         catch (Exception exception) when (exception is FormatException or CryptographicException)
         {
@@ -61,7 +60,7 @@ internal sealed class CryptoSessionService(
             SessionKeyPrefix + keyId,
             new CryptoSessionCacheItem { UserId = userId, Key = rawKey },
             TimeSpan.FromMinutes(_options.SessionKeyTtlMinutes),
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken);
         return new CryptoSessionResult(keyId, expiresAt);
     }
 
@@ -78,7 +77,7 @@ internal sealed class CryptoSessionService(
 
         var entry = await cache.GetAsync<CryptoSessionCacheItem>(
             SessionKeyPrefix + keyId,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken);
         var item = entry?.Value;
         if (item is null || !string.Equals(item.UserId, userId, StringComparison.Ordinal))
         {

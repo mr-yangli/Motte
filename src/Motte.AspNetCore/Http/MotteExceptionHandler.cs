@@ -28,7 +28,7 @@ public sealed class MotteExceptionHandler(ILogger<MotteExceptionHandler> logger)
                 MotteValidationException.ErrorCode,
                 MotteValidationException.PublicMessage,
                 validationException.Errors,
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken);
             return true;
         }
 
@@ -41,7 +41,7 @@ public sealed class MotteExceptionHandler(ILogger<MotteExceptionHandler> logger)
                 StatusCodes.Status403Forbidden,
                 forbidden.Code,
                 forbidden.Message,
-                cancellationToken: cancellationToken).ConfigureAwait(false);
+                cancellationToken: cancellationToken);
             return true;
         }
 
@@ -61,7 +61,7 @@ public sealed class MotteExceptionHandler(ILogger<MotteExceptionHandler> logger)
                 httpException.StatusCode,
                 httpException.Code,
                 httpException.PublicMessage,
-                cancellationToken: cancellationToken).ConfigureAwait(false);
+                cancellationToken: cancellationToken);
             return true;
         }
 
@@ -82,7 +82,7 @@ public sealed class MotteExceptionHandler(ILogger<MotteExceptionHandler> logger)
                 badRequest.StatusCode,
                 code,
                 message,
-                cancellationToken: cancellationToken).ConfigureAwait(false);
+                cancellationToken: cancellationToken);
             return true;
         }
 
@@ -96,7 +96,7 @@ public sealed class MotteExceptionHandler(ILogger<MotteExceptionHandler> logger)
             StatusCodes.Status500InternalServerError,
             "InternalServerError",
             "An unexpected error occurred.",
-            cancellationToken: cancellationToken).ConfigureAwait(false);
+            cancellationToken: cancellationToken);
         return true;
     }
 }

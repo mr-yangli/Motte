@@ -32,8 +32,7 @@ public sealed class MotteQuickSqlSettingStore(
         var owner = OwnerKey(tenantId, userId);
         var row = await orm.Select<MotteSettingRecord>()
             .Where(record => record.Name == name && record.OwnerKey == owner)
-            .FirstOrDefaultAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .FirstOrDefaultAsync(cancellationToken);
         return row?.Value;
     }
 
@@ -52,7 +51,7 @@ public sealed class MotteQuickSqlSettingStore(
                 || record.OwnerKey == tenant
                 || record.OwnerKey == OwnerKey(tenantId, userId));
 
-        var rows = await query.ToListAsync(cancellationToken).ConfigureAwait(false);
+        var rows = await query.ToListAsync(cancellationToken);
 
         var result = new List<MotteSettingValue>(rows.Count);
         foreach (var row in rows)
@@ -76,8 +75,7 @@ public sealed class MotteQuickSqlSettingStore(
         var owner = OwnerKey(tenantId, userId);
         var existing = await orm.Select<MotteSettingRecord>()
             .Where(record => record.Name == name && record.OwnerKey == owner)
-            .FirstOrDefaultAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .FirstOrDefaultAsync(cancellationToken);
         var now = timeProvider.GetUtcNow().UtcDateTime;
 
         if (existing is null)
@@ -91,7 +89,7 @@ public sealed class MotteQuickSqlSettingStore(
                 UserId = userId,
                 Value = value,
                 CreatedAt = now,
-            }).ExecuteAffrowsAsync(cancellationToken).ConfigureAwait(false);
+            }).ExecuteAffrowsAsync(cancellationToken);
             return;
         }
 
@@ -100,8 +98,7 @@ public sealed class MotteQuickSqlSettingStore(
             .Set(record => record.Value, value)
             .Set(record => record.ModifiedAt, now)
             .Where(record => record.Id == existing.Id)
-            .ExecuteAffrowsAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .ExecuteAffrowsAsync(cancellationToken);
     }
 
     /// <inheritdoc />
@@ -115,8 +112,7 @@ public sealed class MotteQuickSqlSettingStore(
         var owner = OwnerKey(tenantId, userId);
         await orm.Delete<MotteSettingRecord>()
             .Where(record => record.Name == name && record.OwnerKey == owner)
-            .ExecuteAffrowsAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .ExecuteAffrowsAsync(cancellationToken);
     }
 
     static string OwnerKey(long? tenantId, string? userId)

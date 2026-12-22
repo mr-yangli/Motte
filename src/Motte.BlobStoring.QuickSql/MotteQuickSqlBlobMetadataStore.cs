@@ -20,7 +20,7 @@ public sealed class MotteQuickSqlBlobMetadataStore(QuickSqlOrm orm) : IMotteBlob
         ArgumentNullException.ThrowIfNull(metadata);
         try
         {
-            await orm.Insert(ToRow(metadata)).ExecuteAffrowsAsync(cancellationToken).ConfigureAwait(false);
+            await orm.Insert(ToRow(metadata)).ExecuteAffrowsAsync(cancellationToken);
             return MotteResult<MotteBlobMetadata>.Success(metadata);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -37,8 +37,7 @@ public sealed class MotteQuickSqlBlobMetadataStore(QuickSqlOrm orm) : IMotteBlob
         {
             var row = await orm.Select<MotteBlobRecord>()
                 .Where(record => record.Id == id)
-                .FirstOrDefaultAsync(cancellationToken)
-                .ConfigureAwait(false);
+                .FirstOrDefaultAsync(cancellationToken);
 
             return row is null
                 ? MotteBlobResults.NotFound<MotteBlobMetadata>()
@@ -58,8 +57,7 @@ public sealed class MotteQuickSqlBlobMetadataStore(QuickSqlOrm orm) : IMotteBlob
         {
             await orm.Delete<MotteBlobRecord>()
                 .Where(record => record.Id == id)
-                .ExecuteAffrowsAsync(cancellationToken)
-                .ConfigureAwait(false);
+                .ExecuteAffrowsAsync(cancellationToken);
 
             return MotteResult<bool>.Success(true);
         }

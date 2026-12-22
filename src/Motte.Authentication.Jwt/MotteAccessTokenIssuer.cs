@@ -84,7 +84,7 @@ public sealed class MotteAccessTokenIssuer : IMotteAccessTokenIssuer
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var result = await _handler.ValidateTokenAsync(token, CreateValidationParameters()).ConfigureAwait(false);
+        var result = await _handler.ValidateTokenAsync(token, CreateValidationParameters());
         if (!result.IsValid || result.ClaimsIdentity is not { } identity)
         {
             // The IdentityModel reason may quote token content, so only a stable statement is returned.

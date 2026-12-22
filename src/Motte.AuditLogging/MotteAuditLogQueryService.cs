@@ -53,8 +53,7 @@ public sealed class MotteAuditLogQueryService(
             .ThenByDescending(static record => record.Id)
             .Skip(filter.Skip)
             .Take(filter.Take)
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .ToListAsync(cancellationToken);
     }
 
     /// <summary>Returns the column changes of one entry, in the order they were written.</summary>
@@ -67,8 +66,7 @@ public sealed class MotteAuditLogQueryService(
             .Where(record => record.AuditLogId == auditLogId)
             // Insertion order is the property order of the save, and Id is monotonic within a writer.
             .OrderBy(static record => record.Id)
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .ToListAsync(cancellationToken);
     }
 
     /// <summary>Returns the calls recorded for one entry, in the order they were added.</summary>
@@ -80,8 +78,7 @@ public sealed class MotteAuditLogQueryService(
         return await orm.Select<MotteAuditLogActionRecord>()
             .Where(record => record.AuditLogId == auditLogId)
             .OrderBy(static record => record.Id)
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .ToListAsync(cancellationToken);
     }
 
     /// <summary>Returns the errors recorded for one entry, outermost exception first.</summary>
@@ -93,7 +90,6 @@ public sealed class MotteAuditLogQueryService(
         return await orm.Select<MotteAuditLogErrorRecord>()
             .Where(record => record.AuditLogId == auditLogId)
             .OrderBy(static record => record.Ordinal)
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .ToListAsync(cancellationToken);
     }
 }

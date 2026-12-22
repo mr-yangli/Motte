@@ -16,8 +16,7 @@ public sealed class MotteAuthApplicationService(
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var validated = await users.ValidateCredentialsAsync(request.UserName, request.Password, cancellationToken)
-            .ConfigureAwait(false);
+        var validated = await users.ValidateCredentialsAsync(request.UserName, request.Password, cancellationToken);
         if (validated.IsFailure)
         {
             throw new MotteHttpException(
@@ -26,7 +25,7 @@ public sealed class MotteAuthApplicationService(
                 validated.Error.Message);
         }
 
-        return await IssueAsync(validated.Value, cancellationToken).ConfigureAwait(false);
+        return await IssueAsync(validated.Value, cancellationToken);
     }
 
     /// <summary>Rotates a refresh token and issues a new access token.</summary>
@@ -35,16 +34,16 @@ public sealed class MotteAuthApplicationService(
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var redeemed = await refreshTokens.RedeemAsync(request.RefreshToken, cancellationToken).ConfigureAwait(false);
+        var redeemed = await refreshTokens.RedeemAsync(request.RefreshToken, cancellationToken);
         if (redeemed.IsFailure)
         {
             throw new MotteHttpException(401, redeemed.Error.Code, redeemed.Error.Message);
         }
 
         // The successor token came out of the rotation itself; issuing another would strand it.
-        var user = await users.FindByIdAsync(redeemed.Value.UserId, cancellationToken).ConfigureAwait(false)
+        var user = await users.FindByIdAsync(redeemed.Value.UserId, cancellationToken)
             ?? throw new MotteHttpException(401, "Identity.UserNotFound", "The account was not found in this scope.");
-        var roleNames = await roles.GetRoleNamesAsync(user.Id, cancellationToken).ConfigureAwait(false);
+        var roleNames = await roles.GetRoleNamesAsync(user.Id, cancellationToken);
         var access = tokens.Issue(user, roleNames);
         return new MotteAuthTokenResponse(access.Token, access.ExpiresAtUtc, redeemed.Value.Token);
     }
@@ -57,14 +56,14 @@ public sealed class MotteAuthApplicationService(
     public async ValueTask LogoutAsync(MotteRefreshRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        await refreshTokens.RevokeAsync(request.RefreshToken, "sign-out", cancellationToken).ConfigureAwait(false);
+        await refreshTokens.RevokeAsync(request.RefreshToken, "sign-out", cancellationToken);
     }
 
     async ValueTask<MotteAuthTokenResponse> IssueAsync(MotteUser user, CancellationToken cancellationToken)
     {
-        var roleNames = await roles.GetRoleNamesAsync(user.Id, cancellationToken).ConfigureAwait(false);
+        var roleNames = await roles.GetRoleNamesAsync(user.Id, cancellationToken);
         var access = tokens.Issue(user, roleNames);
-        var refresh = await refreshTokens.IssueAsync(user.Id, cancellationToken).ConfigureAwait(false);
+        var refresh = await refreshTokens.IssueAsync(user.Id, cancellationToken);
         if (refresh.IsFailure)
         {
             throw new MotteHttpException(403, refresh.Error.Code, refresh.Error.Message);

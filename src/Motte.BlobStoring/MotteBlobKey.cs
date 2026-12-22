@@ -150,7 +150,7 @@ public static class MotteBlobKey
     {
         using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         int read;
-        while ((read = await stream.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken).ConfigureAwait(false)) > 0)
+        while ((read = await stream.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken)) > 0)
         {
             hasher.AppendData(buffer, 0, read);
         }

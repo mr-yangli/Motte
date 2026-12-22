@@ -17,7 +17,7 @@ public sealed class MottePermissionPolicyProvider(
     public async Task<AuthorizationPolicy?> GetPolicyAsync(string policyName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(policyName);
-        return await fallback.GetPolicyAsync(policyName).ConfigureAwait(false) ?? grantPolicy.Build(policyName);
+        return await fallback.GetPolicyAsync(policyName) ?? grantPolicy.Build(policyName);
     }
 
     /// <inheritdoc />

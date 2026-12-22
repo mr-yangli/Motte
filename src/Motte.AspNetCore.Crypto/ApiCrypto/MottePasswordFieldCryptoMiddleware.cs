@@ -29,20 +29,20 @@ public sealed class MottePasswordFieldCryptoMiddleware(
 
         if (!IsTargetRequest(context.Request, options.Value))
         {
-            await next(context).ConfigureAwait(false);
+            await next(context);
             return;
         }
 
         string bodyText;
         using (var reader = new StreamReader(context.Request.Body, Encoding.UTF8, leaveOpen: true))
         {
-            bodyText = await reader.ReadToEndAsync(context.RequestAborted).ConfigureAwait(false);
+            bodyText = await reader.ReadToEndAsync(context.RequestAborted);
         }
 
         if (string.IsNullOrWhiteSpace(bodyText))
         {
-            await RestoreBodyAsync(context, bodyText).ConfigureAwait(false);
-            await next(context).ConfigureAwait(false);
+            await RestoreBodyAsync(context, bodyText);
+            await next(context);
             return;
         }
 
@@ -58,12 +58,12 @@ public sealed class MottePasswordFieldCryptoMiddleware(
 
         if (root is null)
         {
-            await RestoreBodyAsync(context, bodyText).ConfigureAwait(false);
-            await next(context).ConfigureAwait(false);
+            await RestoreBodyAsync(context, bodyText);
+            await next(context);
             return;
         }
 
-        var enabled = await cryptoState.IsEnabledAsync(context.RequestAborted).ConfigureAwait(false);
+        var enabled = await cryptoState.IsEnabledAsync(context.RequestAborted);
         var rewritten = false;
 
         foreach (var property in root.ToArray())
@@ -87,7 +87,7 @@ public sealed class MottePasswordFieldCryptoMiddleware(
                         StatusCodes.Status400BadRequest,
                         CryptoErrorCodes.PlaintextRejected,
                         $"{property.Key} must be sent encrypted as {PrefixHint}.",
-                        cancellationToken: context.RequestAborted).ConfigureAwait(false);
+                        cancellationToken: context.RequestAborted);
                     return;
                 }
 
@@ -101,7 +101,7 @@ public sealed class MottePasswordFieldCryptoMiddleware(
                     StatusCodes.Status400BadRequest,
                     CryptoErrorCodes.DecryptFailed,
                     $"Malformed encrypted {property.Key}: expected {PrefixHint}.",
-                    cancellationToken: context.RequestAborted).ConfigureAwait(false);
+                    cancellationToken: context.RequestAborted);
                 return;
             }
 
@@ -112,15 +112,14 @@ public sealed class MottePasswordFieldCryptoMiddleware(
                     StatusCodes.Status400BadRequest,
                     CryptoErrorCodes.DecryptFailed,
                     $"{property.Key} was encrypted with an outdated public key (v{keyVersion}, current v{options.Value.KeyVersion}); refresh the public key and retry.",
-                    cancellationToken: context.RequestAborted).ConfigureAwait(false);
+                    cancellationToken: context.RequestAborted);
                 return;
             }
 
             string plain;
             try
             {
-                var plainBytes = await rsaCryptoProvider.DecryptAsync(encryptedBase64, context.RequestAborted)
-                    .ConfigureAwait(false);
+                var plainBytes = await rsaCryptoProvider.DecryptAsync(encryptedBase64, context.RequestAborted);
                 plain = Encoding.UTF8.GetString(plainBytes);
             }
             catch (Exception exception) when (exception is FormatException or CryptographicException)
@@ -131,7 +130,7 @@ public sealed class MottePasswordFieldCryptoMiddleware(
                     StatusCodes.Status400BadRequest,
                     CryptoErrorCodes.DecryptFailed,
                     $"Failed to decrypt {property.Key}.",
-                    cancellationToken: context.RequestAborted).ConfigureAwait(false);
+                    cancellationToken: context.RequestAborted);
                 return;
             }
 
@@ -141,15 +140,15 @@ public sealed class MottePasswordFieldCryptoMiddleware(
 
         if (!rewritten)
         {
-            await RestoreBodyAsync(context, bodyText).ConfigureAwait(false);
-            await next(context).ConfigureAwait(false);
+            await RestoreBodyAsync(context, bodyText);
+            await next(context);
             return;
         }
 
         var newBody = Encoding.UTF8.GetBytes(root.ToJsonString());
         context.Request.Body = new MemoryStream(newBody);
         context.Request.ContentLength = newBody.Length;
-        await next(context).ConfigureAwait(false);
+        await next(context);
     }
 
     private static bool IsTargetRequest(HttpRequest request, MotteApiCryptoOptions options)
@@ -167,6 +166,6 @@ public sealed class MottePasswordFieldCryptoMiddleware(
         var bytes = Encoding.UTF8.GetBytes(bodyText);
         context.Request.Body = new MemoryStream(bytes);
         context.Request.ContentLength = bytes.Length;
-        await Task.CompletedTask.ConfigureAwait(false);
+        await Task.CompletedTask;
     }
 }

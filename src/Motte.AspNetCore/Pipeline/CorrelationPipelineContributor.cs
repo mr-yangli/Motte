@@ -42,7 +42,7 @@ public sealed class CorrelationPipelineContributor : IMottePipelineContributor
             var provider = httpContext.RequestServices.GetService<IMotteCorrelationIdProvider>();
             if (provider is null)
             {
-                await next(httpContext).ConfigureAwait(false);
+                await next(httpContext);
                 return;
             }
 
@@ -59,7 +59,7 @@ public sealed class CorrelationPipelineContributor : IMottePipelineContributor
             {
                 // Set before the body, because headers cannot be added once the response has started.
                 httpContext.Response.Headers[HeaderName] = provider.CorrelationId;
-                await next(httpContext).ConfigureAwait(false);
+                await next(httpContext);
             }
         });
     }

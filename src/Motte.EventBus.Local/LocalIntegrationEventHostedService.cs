@@ -32,7 +32,7 @@ public sealed class LocalIntegrationEventHostedService(
             workers[index] = ConsumeAsync(_abort.Token);
         }
 
-        await Task.WhenAll(workers).ConfigureAwait(false);
+        await Task.WhenAll(workers);
     }
 
     /// <inheritdoc />
@@ -45,7 +45,7 @@ public sealed class LocalIntegrationEventHostedService(
         {
             if (ExecuteTask is { } execution)
             {
-                await execution.WaitAsync(timeout.Token).ConfigureAwait(false);
+                await execution.WaitAsync(timeout.Token);
             }
         }
         catch (OperationCanceledException)
@@ -53,16 +53,16 @@ public sealed class LocalIntegrationEventHostedService(
             _abort.Cancel();
         }
 
-        await base.StopAsync(cancellationToken).ConfigureAwait(false);
+        await base.StopAsync(cancellationToken);
     }
 
     async Task ConsumeAsync(CancellationToken abortToken)
     {
         try
         {
-            await foreach (var envelope in localTransport.Reader.ReadAllAsync(abortToken).ConfigureAwait(false))
+            await foreach (var envelope in localTransport.Reader.ReadAllAsync(abortToken))
             {
-                await DeliverAsync(envelope, abortToken).ConfigureAwait(false);
+                await DeliverAsync(envelope, abortToken);
             }
         }
         catch (OperationCanceledException) when (abortToken.IsCancellationRequested)
@@ -79,7 +79,7 @@ public sealed class LocalIntegrationEventHostedService(
             {
                 await using var scope = scopeFactory.CreateAsyncScope();
                 var receiver = scope.ServiceProvider.GetRequiredService<IMotteEventReceiver>();
-                await receiver.ReceiveAsync(envelope, abortToken).ConfigureAwait(false);
+                await receiver.ReceiveAsync(envelope, abortToken);
                 return;
             }
             catch (OperationCanceledException) when (abortToken.IsCancellationRequested)
@@ -107,7 +107,7 @@ public sealed class LocalIntegrationEventHostedService(
                     envelope.MessageId,
                     attempt,
                     settings.LocalMaxDeliveryAttempts);
-                await Task.Delay(settings.LocalRetryDelay, abortToken).ConfigureAwait(false);
+                await Task.Delay(settings.LocalRetryDelay, abortToken);
             }
         }
     }

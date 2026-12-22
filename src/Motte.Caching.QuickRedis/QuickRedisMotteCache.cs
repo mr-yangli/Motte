@@ -53,7 +53,7 @@ public sealed class QuickRedisMotteCache : IMotteCache
         CancellationToken cancellationToken = default)
     {
         ThrowIfInvalidKey(key);
-        var payload = await _redis.GetAsync(_prefix + key, cancellationToken).ConfigureAwait(false);
+        var payload = await _redis.GetAsync(_prefix + key, cancellationToken);
         var text = (string?)payload;
         return text is null
             ? null
@@ -83,7 +83,7 @@ public sealed class QuickRedisMotteCache : IMotteCache
         ArgumentNullException.ThrowIfNull(factory);
         ValidateTtl(ttl);
 
-        var cached = await GetAsync<T>(key, cancellationToken).ConfigureAwait(false);
+        var cached = await GetAsync<T>(key, cancellationToken);
         if (cached is not null)
         {
             return cached;
@@ -93,12 +93,12 @@ public sealed class QuickRedisMotteCache : IMotteCache
             $"{typeof(T).FullName}.{key}",
             async token =>
             {
-                var value = await factory(token).ConfigureAwait(false);
+                var value = await factory(token);
                 var entry = new MotteCacheEntry<T>(value);
-                await SetEntryAsync(key, entry, ttl, token).ConfigureAwait(false);
+                await SetEntryAsync(key, entry, ttl, token);
                 return entry;
             },
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken);
     }
 
     /// <inheritdoc />
@@ -144,20 +144,19 @@ public sealed class QuickRedisMotteCache : IMotteCache
         // keeps a shared database's other users out of reach.
         var batch = new List<string>(_scanPageSize);
         await foreach (var key in _redis
-                           .ScanKeysAsync(_prefix + pattern, _scanPageSize, null, cancellationToken)
-                           .ConfigureAwait(false))
+                           .ScanKeysAsync(_prefix + pattern, _scanPageSize, null, cancellationToken))
         {
             batch.Add(key);
             if (batch.Count >= _scanPageSize)
             {
-                await DeleteAsync(batch, cancellationToken).ConfigureAwait(false);
+                await DeleteAsync(batch, cancellationToken);
                 batch.Clear();
             }
         }
 
         if (batch.Count > 0)
         {
-            await DeleteAsync(batch, cancellationToken).ConfigureAwait(false);
+            await DeleteAsync(batch, cancellationToken);
         }
     }
 
@@ -185,7 +184,7 @@ public sealed class QuickRedisMotteCache : IMotteCache
     public async ValueTask<TimeSpan?> TtlAsync(string key, CancellationToken cancellationToken = default)
     {
         ThrowIfInvalidKey(key);
-        var seconds = await _redis.TtlAsync(_prefix + key, cancellationToken).ConfigureAwait(false);
+        var seconds = await _redis.TtlAsync(_prefix + key, cancellationToken);
         // Redis answers -2 for a missing key and -1 for one that never expires; the contract says null and Zero.
         return seconds switch
         {
@@ -212,7 +211,7 @@ public sealed class QuickRedisMotteCache : IMotteCache
         CancellationToken cancellationToken = default)
     {
         ThrowArguments(key, field);
-        await _redis.HSetAsync(_prefix + key, field, value, cancellationToken).ConfigureAwait(false);
+        await _redis.HSetAsync(_prefix + key, field, value, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -233,7 +232,7 @@ public sealed class QuickRedisMotteCache : IMotteCache
         CancellationToken cancellationToken = default)
     {
         ThrowArguments(key, field);
-        var value = await _redis.HGetAsync(_prefix + key, field, cancellationToken).ConfigureAwait(false);
+        var value = await _redis.HGetAsync(_prefix + key, field, cancellationToken);
         return value.ToNullableString();
     }
 
@@ -243,7 +242,7 @@ public sealed class QuickRedisMotteCache : IMotteCache
         CancellationToken cancellationToken = default)
     {
         ThrowIfInvalidKey(key);
-        var entries = await _redis.HGetAllAsync(_prefix + key, cancellationToken).ConfigureAwait(false);
+        var entries = await _redis.HGetAllAsync(_prefix + key, cancellationToken);
         var result = new Dictionary<string, string>(entries.Count, StringComparer.Ordinal);
         foreach (var entry in entries)
         {
@@ -304,7 +303,7 @@ public sealed class QuickRedisMotteCache : IMotteCache
         CancellationToken cancellationToken = default)
     {
         ThrowIfInvalidKey(key);
-        return await TextsAsync(await _redis.SMembersAsync(_prefix + key, cancellationToken).ConfigureAwait(false));
+        return await TextsAsync(await _redis.SMembersAsync(_prefix + key, cancellationToken));
     }
 
     /// <inheritdoc />
@@ -358,8 +357,7 @@ public sealed class QuickRedisMotteCache : IMotteCache
     {
         ThrowIfInvalidKey(key);
         return await TextsAsync(await _redis
-            .ZRangeAsync(_prefix + key, start, stop, withScores: false, cancellationToken)
-            .ConfigureAwait(false));
+            .ZRangeAsync(_prefix + key, start, stop, withScores: false, cancellationToken));
     }
 
     /// <inheritdoc />
@@ -369,7 +367,7 @@ public sealed class QuickRedisMotteCache : IMotteCache
         CancellationToken cancellationToken = default)
     {
         ThrowArguments(key, member);
-        var value = await _redis.ZScoreAsync(_prefix + key, member, cancellationToken).ConfigureAwait(false);
+        var value = await _redis.ZScoreAsync(_prefix + key, member, cancellationToken);
         var text = value.ToNullableString();
         return text is not null && double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var score)
             ? score
@@ -405,7 +403,7 @@ public sealed class QuickRedisMotteCache : IMotteCache
             _prefix + key,
             payload,
             ttl,
-            cancellationToken: cancellationToken).ConfigureAwait(false);
+            cancellationToken: cancellationToken);
         if (!written)
         {
             throw new InvalidOperationException($"The cache entry for '{key}' was not stored.");
@@ -421,12 +419,12 @@ public sealed class QuickRedisMotteCache : IMotteCache
         }
 
         // Keys are returned by SCAN already prefixed, so no prefix is added here.
-        await DeleteKeysAsync([.. keys], cancellationToken).ConfigureAwait(false);
+        await DeleteKeysAsync([.. keys], cancellationToken);
     }
 
     static async ValueTask InvokeAsync(ValueTask<long> operation, CancellationToken cancellationToken)
     {
-        _ = await operation.ConfigureAwait(false);
+        _ = await operation;
         cancellationToken.ThrowIfCancellationRequested();
     }
 
@@ -439,7 +437,7 @@ public sealed class QuickRedisMotteCache : IMotteCache
 
         if (!_unlink)
         {
-            await _redis.DelAsync(keys, cancellationToken).ConfigureAwait(false);
+            await _redis.DelAsync(keys, cancellationToken);
             return;
         }
 
@@ -447,11 +445,11 @@ public sealed class QuickRedisMotteCache : IMotteCache
         {
             // UNLINK frees memory outside the command loop, which matters for the large sets an
             // invalidation pattern can match. Cluster proxies sometimes refuse it.
-            await _redis.UnlinkAsync(keys).ConfigureAwait(false);
+            await _redis.UnlinkAsync(keys);
         }
         catch (NotSupportedException)
         {
-            await _redis.DelAsync(keys, cancellationToken).ConfigureAwait(false);
+            await _redis.DelAsync(keys, cancellationToken);
         }
     }
 

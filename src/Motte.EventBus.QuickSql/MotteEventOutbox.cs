@@ -30,6 +30,6 @@ public sealed class MotteEventOutbox(IServiceProvider services, TimeProvider tim
             CreatedAtUtc = now,
             Attempts = 0,
             NextAttemptAt = now,
-        }).ExecuteAffrowsAsync(cancellationToken).ConfigureAwait(false);
+        }).ExecuteAffrowsAsync(cancellationToken);
     }
 }

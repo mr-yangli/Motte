@@ -24,7 +24,7 @@ public sealed class RolePermissionValueProvider(IPermissionGrantStore store) : I
             ProviderName,
             context.RoleNames,
             context.PermissionNames);
-        var grants = await store.FindAsync(query, cancellationToken).ConfigureAwait(false);
+        var grants = await store.FindAsync(query, cancellationToken);
         return ToStates(grants);
     }
 

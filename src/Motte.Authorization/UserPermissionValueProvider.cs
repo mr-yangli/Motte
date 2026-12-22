@@ -23,7 +23,7 @@ public sealed class UserPermissionValueProvider(IPermissionGrantStore store) : I
 
         var grants = await store.FindAsync(
             new PermissionGrantQuery(context.Tenant?.Id, ProviderName, [userId], context.PermissionNames),
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken);
 
         if (grants.Count == 0)
         {

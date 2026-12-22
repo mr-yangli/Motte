@@ -17,8 +17,7 @@ public sealed class MotteRefreshTokenService(
         long userId,
         CancellationToken cancellationToken = default)
     {
-        var user = await db.Users.Where(candidate => candidate.Id == userId).FirstOrDefaultAsync(cancellationToken)
-            .ConfigureAwait(false);
+        var user = await db.Users.Where(candidate => candidate.Id == userId).FirstOrDefaultAsync(cancellationToken);
         if (user is null)
         {
             return MotteResult<MotteRefreshTokenTicket>.Failure(
@@ -32,7 +31,7 @@ public sealed class MotteRefreshTokenService(
         }
 
         return MotteResult<MotteRefreshTokenTicket>.Success(
-            await CreateAsync(user, familyId: null, replaced: null, cancellationToken).ConfigureAwait(false));
+            await CreateAsync(user, familyId: null, replaced: null, cancellationToken));
     }
 
     /// <inheritdoc />
@@ -44,8 +43,7 @@ public sealed class MotteRefreshTokenService(
         var hash = MotteIdentityText.Digest(token);
         var presented = await db.RefreshTokens
             .Where(candidate => candidate.TokenHash == hash)
-            .FirstOrDefaultAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .FirstOrDefaultAsync(cancellationToken);
         if (presented is null)
         {
             return Failure("Identity.RefreshTokenUnknown", "The refresh token is not recognized.");
@@ -57,7 +55,7 @@ public sealed class MotteRefreshTokenService(
             {
                 // A replaced token being offered again is the reuse signature, not a client retry: an
                 // honest client holds the successor. Kill the chain, including the attacker's row.
-                await RevokeFamilyAsync(presented.FamilyId, "reuse-detected", cancellationToken).ConfigureAwait(false);
+                await RevokeFamilyAsync(presented.FamilyId, "reuse-detected", cancellationToken);
                 return Failure("Identity.RefreshTokenReused", "The refresh token was already used.");
             }
 
@@ -69,19 +67,18 @@ public sealed class MotteRefreshTokenService(
             return Failure("Identity.RefreshTokenExpired", "The refresh token has expired.");
         }
 
-        var user = await db.Users.Where(candidate => candidate.Id == presented.UserId).FirstOrDefaultAsync(cancellationToken)
-            .ConfigureAwait(false);
+        var user = await db.Users.Where(candidate => candidate.Id == presented.UserId).FirstOrDefaultAsync(cancellationToken);
         if (user is null || !user.IsEnabled || user.SecurityStamp != presented.SecurityStamp)
         {
             // The account changed since issue; the chain must not outlive that decision.
-            await RevokeAsync(presented, "account-changed", cancellationToken).ConfigureAwait(false);
+            await RevokeAsync(presented, "account-changed", cancellationToken);
             return Failure("Identity.RefreshTokenInvalid", "The refresh token is no longer valid.");
         }
 
         try
         {
             return MotteResult<MotteRefreshTokenTicket>.Success(
-                await CreateAsync(user, presented.FamilyId, presented, cancellationToken).ConfigureAwait(false));
+                await CreateAsync(user, presented.FamilyId, presented, cancellationToken));
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -104,14 +101,13 @@ public sealed class MotteRefreshTokenService(
         var hash = MotteIdentityText.Digest(token);
         var presented = await db.RefreshTokens
             .Where(candidate => candidate.TokenHash == hash)
-            .FirstOrDefaultAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .FirstOrDefaultAsync(cancellationToken);
         if (presented is null)
         {
             return MotteResult.Success();
         }
 
-        await RevokeAsync(presented, reason, cancellationToken).ConfigureAwait(false);
+        await RevokeAsync(presented, reason, cancellationToken);
         return MotteResult.Success();
     }
 
@@ -123,14 +119,13 @@ public sealed class MotteRefreshTokenService(
     {
         var tokens = await db.RefreshTokens
             .Where(token => token.UserId == userId && token.RevokedAt == null)
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .ToListAsync(cancellationToken);
         foreach (var token in tokens)
         {
             Revoke(token, reason);
         }
 
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await db.SaveChangesAsync(cancellationToken);
         return MotteResult.Success();
     }
 
@@ -165,7 +160,7 @@ public sealed class MotteRefreshTokenService(
             replaced.ConcurrencyStamp = MotteIdentityText.RandomToken(settings.PasswordSaltSize);
         }
 
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await db.SaveChangesAsync(cancellationToken);
         return new MotteRefreshTokenTicket(user.Id, token, row.FamilyId, row.ExpiresAt);
     }
 
@@ -173,20 +168,19 @@ public sealed class MotteRefreshTokenService(
     {
         var family = await db.RefreshTokens
             .Where(token => token.FamilyId == familyId && token.RevokedAt == null)
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .ToListAsync(cancellationToken);
         foreach (var token in family)
         {
             Revoke(token, reason);
         }
 
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     async ValueTask RevokeAsync(MotteRefreshToken token, string reason, CancellationToken cancellationToken)
     {
         Revoke(token, reason);
-        await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     void Revoke(MotteRefreshToken token, string reason)

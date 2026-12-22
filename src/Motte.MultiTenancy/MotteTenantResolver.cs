@@ -35,11 +35,11 @@ public sealed class MotteTenantResolver(
     public async ValueTask<TenantResolution> ResolveAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var outcome = await RunContributorsAsync(cancellationToken).ConfigureAwait(false);
+        var outcome = await RunContributorsAsync(cancellationToken);
         var claim = ReadTenantClaim();
         var resolution = outcome.Kind switch
         {
-            TenantResolveOutcomeKind.NotHandled => await ResolveFromClaimAsync(claim, cancellationToken).ConfigureAwait(false),
+            TenantResolveOutcomeKind.NotHandled => await ResolveFromClaimAsync(claim, cancellationToken),
             TenantResolveOutcomeKind.Host => claim.Present
                 ? Rejected(
                     outcome.Source,
@@ -50,7 +50,7 @@ public sealed class MotteTenantResolver(
             TenantResolveOutcomeKind.Unknown => Rejected(
                 outcome.Source,
                 "The tenant selected by this request is unknown or disabled."),
-            _ => await ValidateCandidateAsync(outcome, claim, cancellationToken).ConfigureAwait(false),
+            _ => await ValidateCandidateAsync(outcome, claim, cancellationToken),
         };
 
         resolutionContext.Set(resolution);
@@ -62,7 +62,7 @@ public sealed class MotteTenantResolver(
         var context = new TenantResolveContext(services, cancellationToken);
         foreach (var contributor in _contributors)
         {
-            var outcome = await contributor.ResolveAsync(context, cancellationToken).ConfigureAwait(false);
+            var outcome = await contributor.ResolveAsync(context, cancellationToken);
             if (outcome.Kind != TenantResolveOutcomeKind.NotHandled)
             {
                 return outcome;
@@ -84,7 +84,7 @@ public sealed class MotteTenantResolver(
             return new TenantResolution(null, TenantResolveSource.None, IsValidated: true);
         }
 
-        var tenant = await store.FindByIdAsync(tenantId, cancellationToken).ConfigureAwait(false);
+        var tenant = await store.FindByIdAsync(tenantId, cancellationToken);
         return tenant is null
             ? Rejected(TenantResolveSource.Claim, "The tenant in the token is unknown or disabled.")
             : new TenantResolution(tenant, TenantResolveSource.Claim, IsValidated: true);
@@ -119,7 +119,7 @@ public sealed class MotteTenantResolver(
             return Rejected(outcome.Source, "A client selected tenant requires an authenticated subject.");
         }
 
-        return await memberValidator.IsMemberAsync(userId, candidate.Id, cancellationToken).ConfigureAwait(false)
+        return await memberValidator.IsMemberAsync(userId, candidate.Id, cancellationToken)
             ? new TenantResolution(candidate, outcome.Source, IsValidated: true)
             : Rejected(outcome.Source, "The subject is not a member of the requested tenant.");
     }

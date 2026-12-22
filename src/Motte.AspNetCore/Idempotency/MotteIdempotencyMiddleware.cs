@@ -46,7 +46,7 @@ public sealed class MotteIdempotencyMiddleware(
 
         if (context.GetEndpoint()?.Metadata.GetMetadata<MotteIdempotentAttribute>() is null)
         {
-            await next(context).ConfigureAwait(false);
+            await next(context);
             return;
         }
 
@@ -57,7 +57,7 @@ public sealed class MotteIdempotencyMiddleware(
                 context,
                 StatusCodes.Status400BadRequest,
                 "Idempotency.KeyRequired",
-                "A valid Idempotency-Key header is required.").ConfigureAwait(false);
+                "A valid Idempotency-Key header is required.");
             return;
         }
 
@@ -67,7 +67,7 @@ public sealed class MotteIdempotencyMiddleware(
             fingerprint = await ComputeFingerprintAsync(
                 context,
                 settings.MaxRequestBodyBytes,
-                context.RequestAborted).ConfigureAwait(false);
+                context.RequestAborted);
         }
         catch (RequestBodyTooLargeException)
         {
@@ -76,7 +76,7 @@ public sealed class MotteIdempotencyMiddleware(
                 context,
                 StatusCodes.Status413PayloadTooLarge,
                 "Idempotency.RequestTooLarge",
-                "The request body exceeds the configured idempotency limit.").ConfigureAwait(false);
+                "The request body exceeds the configured idempotency limit.");
             return;
         }
 
@@ -84,7 +84,7 @@ public sealed class MotteIdempotencyMiddleware(
         {
             var partitionKey = await partitionResolver.ResolvePartitionAsync(
                 context,
-                context.RequestAborted).ConfigureAwait(false);
+                context.RequestAborted);
             if (string.IsNullOrWhiteSpace(partitionKey))
             {
                 throw new InvalidOperationException(
@@ -120,7 +120,7 @@ public sealed class MotteIdempotencyMiddleware(
                     idempotencyKey,
                     fingerprint,
                     expiresAt,
-                    context.RequestAborted).ConfigureAwait(false);
+                    context.RequestAborted);
             }
             catch (MotteIdempotencyStoreUnavailableException exception)
             {
@@ -129,7 +129,7 @@ public sealed class MotteIdempotencyMiddleware(
                     exception,
                     "The idempotency store is unavailable. TraceId: {TraceId}",
                     context.TraceIdentifier);
-                await WriteUnavailableAsync(context).ConfigureAwait(false);
+                await WriteUnavailableAsync(context);
                 return;
             }
 
@@ -150,7 +150,7 @@ public sealed class MotteIdempotencyMiddleware(
                             "The idempotency store returned a replay outcome without a response.");
                     }
 
-                    await ReplayAsync(context, acquisition.Response).ConfigureAwait(false);
+                    await ReplayAsync(context, acquisition.Response);
                     return;
 
                 case MotteIdempotencyAcquisitionStatus.InProgress:
@@ -158,14 +158,14 @@ public sealed class MotteIdempotencyMiddleware(
                         context,
                         "Idempotency.InProgress",
                         "A request with this idempotency key is still being processed.",
-                        acquisition.RetryAfter).ConfigureAwait(false);
+                        acquisition.RetryAfter);
                     return;
 
                 case MotteIdempotencyAcquisitionStatus.Conflict:
                     await WriteConflictAsync(
                         context,
                         "Idempotency.KeyConflict",
-                        "This idempotency key was already used with a different request.").ConfigureAwait(false);
+                        "This idempotency key was already used with a different request.");
                     return;
 
                 case MotteIdempotencyAcquisitionStatus.Acquired:
@@ -191,7 +191,7 @@ public sealed class MotteIdempotencyMiddleware(
                             .GetService<IOptions<MotteHttpApiOptions>>()?.Value ?? new MotteHttpApiOptions();
                         unitOfWork = await manager.BeginAsync(
                             MotteUnitOfWorkRejection.ResolveBoundary(httpApi, context),
-                            cancellationToken: context.RequestAborted).ConfigureAwait(false);
+                            cancellationToken: context.RequestAborted);
                     }
 
                     Exception? endpointFailure = null;
@@ -205,7 +205,7 @@ public sealed class MotteIdempotencyMiddleware(
                             idempotencyKey,
                             acquisition.LeaseId,
                             store,
-                            unitOfWork).ConfigureAwait(false);
+                            unitOfWork);
                     }
                     catch (Exception exception)
                     {
@@ -222,17 +222,17 @@ public sealed class MotteIdempotencyMiddleware(
                             if (endpointFailure is not null
                                 && MotteUnitOfWorkRejection.KeepsRecordedWork(context, endpointFailure))
                             {
-                                await CommitRefusalAsync(unitOfWork, context).ConfigureAwait(false);
+                                await CommitRefusalAsync(unitOfWork, context);
                             }
                             else
                             {
-                                await unitOfWork.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                                await unitOfWork.RollbackAsync(CancellationToken.None);
                             }
                         }
 
                         if (unitOfWork is not null)
                         {
-                            await unitOfWork.DisposeAsync().ConfigureAwait(false);
+                            await unitOfWork.DisposeAsync();
                         }
 
                         // Freed only after the boundary settled, never inside it: the claim row is written
@@ -247,7 +247,7 @@ public sealed class MotteIdempotencyMiddleware(
                                 operation,
                                 idempotencyKey,
                                 acquisition.LeaseId,
-                                endpointFailure).ConfigureAwait(false);
+                                endpointFailure);
                         }
                     }
 
@@ -272,7 +272,7 @@ public sealed class MotteIdempotencyMiddleware(
     {
         try
         {
-            await unitOfWork.CommitAsync(CancellationToken.None).ConfigureAwait(false);
+            await unitOfWork.CommitAsync(CancellationToken.None);
         }
         catch (Exception settlementFailure)
         {
@@ -302,7 +302,7 @@ public sealed class MotteIdempotencyMiddleware(
         {
             try
             {
-                await next(context).ConfigureAwait(false);
+                await next(context);
             }
             catch (ResponseBodyTooLargeException exception)
             {
@@ -315,7 +315,7 @@ public sealed class MotteIdempotencyMiddleware(
                     context,
                     StatusCodes.Status500InternalServerError,
                     "Idempotency.ResponseTooLarge",
-                    "The endpoint response exceeds the configured idempotency limit.").ConfigureAwait(false);
+                    "The endpoint response exceeds the configured idempotency limit.");
                 return false;
             }
 
@@ -329,7 +329,7 @@ public sealed class MotteIdempotencyMiddleware(
                     context,
                     StatusCodes.Status500InternalServerError,
                     "Idempotency.UnsupportedResponse",
-                    "The endpoint returned a response that cannot be replayed safely.").ConfigureAwait(false);
+                    "The endpoint returned a response that cannot be replayed safely.");
                 return false;
             }
 
@@ -373,7 +373,7 @@ public sealed class MotteIdempotencyMiddleware(
                         + "and the claim released, so the key can be retried. TraceId: {TraceId}",
                         response.StatusCode,
                         context.TraceIdentifier);
-                    await WriteBufferedAsync(context, response, responseBuffer, originalBody, body).ConfigureAwait(false);
+                    await WriteBufferedAsync(context, response, responseBuffer, originalBody, body);
                     return false;
                 }
 
@@ -392,7 +392,7 @@ public sealed class MotteIdempotencyMiddleware(
                         leaseId,
                         storedResponse,
                         timeProvider.GetUtcNow() + settings.RetentionPeriod,
-                        context.RequestAborted).ConfigureAwait(false);
+                        context.RequestAborted);
                 }
                 catch (MotteIdempotencyStoreUnavailableException exception)
                 {
@@ -400,7 +400,7 @@ public sealed class MotteIdempotencyMiddleware(
                         exception,
                         "The idempotency store could not persist a completed response. TraceId: {TraceId}",
                         context.TraceIdentifier);
-                    await WriteUnavailableAsync(context).ConfigureAwait(false);
+                    await WriteUnavailableAsync(context);
                     return false;
                 }
 
@@ -410,7 +410,7 @@ public sealed class MotteIdempotencyMiddleware(
                     {
                         // The completion record is enlisted by the store; this commit also settles every
                         // business write the endpoint enlisted in the same ambient unit of work.
-                        await unitOfWork.CommitAsync(context.RequestAborted).ConfigureAwait(false);
+                        await unitOfWork.CommitAsync(context.RequestAborted);
                     }
                     catch (Exception exception) when (exception is not OperationCanceledException
                         || !context.RequestAborted.IsCancellationRequested)
@@ -419,13 +419,12 @@ public sealed class MotteIdempotencyMiddleware(
                             exception,
                             "The idempotency unit of work could not be committed. TraceId: {TraceId}",
                             context.TraceIdentifier);
-                        await WriteUnavailableAsync(context).ConfigureAwait(false);
+                        await WriteUnavailableAsync(context);
                         return false;
                     }
                 }
 
-                await WriteBufferedAsync(context, response, responseBuffer, originalBody, body)
-                    .ConfigureAwait(false);
+                await WriteBufferedAsync(context, response, responseBuffer, originalBody, body);
                 return true;
             }
             finally
@@ -454,8 +453,7 @@ public sealed class MotteIdempotencyMiddleware(
     {
         try
         {
-            await store.ReleaseAsync(partitionKey, operation, idempotencyKey, leaseId, CancellationToken.None)
-                .ConfigureAwait(false);
+            await store.ReleaseAsync(partitionKey, operation, idempotencyKey, leaseId, CancellationToken.None);
         }
         catch (Exception releaseFailure)
         {
@@ -479,7 +477,7 @@ public sealed class MotteIdempotencyMiddleware(
     {
         SetContentLength(response, response.StatusCode, body.Length);
         responseBuffer.Position = 0;
-        await responseBuffer.CopyToAsync(originalBody, context.RequestAborted).ConfigureAwait(false);
+        await responseBuffer.CopyToAsync(originalBody, context.RequestAborted);
     }
 
     /// <summary>
@@ -499,7 +497,7 @@ public sealed class MotteIdempotencyMiddleware(
             logger.LogError(
                 "The idempotency store returned an invalid response snapshot. TraceId: {TraceId}",
                 context.TraceIdentifier);
-            await WriteUnavailableAsync(context).ConfigureAwait(false);
+            await WriteUnavailableAsync(context);
             return;
         }
 
@@ -526,7 +524,7 @@ public sealed class MotteIdempotencyMiddleware(
         SetContentLength(response, storedResponse.StatusCode, storedResponse.Body.Length);
         if (!IsBodylessStatus(storedResponse.StatusCode))
         {
-            await response.Body.WriteAsync(storedResponse.Body, context.RequestAborted).ConfigureAwait(false);
+            await response.Body.WriteAsync(storedResponse.Body, context.RequestAborted);
         }
     }
 
@@ -583,7 +581,7 @@ public sealed class MotteIdempotencyMiddleware(
             {
                 var bytesRead = await body.ReadAsync(
                     rentedBuffer.AsMemory(0, rentedBuffer.Length),
-                    cancellationToken).ConfigureAwait(false);
+                    cancellationToken);
                 if (bytesRead == 0)
                 {
                     break;
@@ -678,7 +676,7 @@ public sealed class MotteIdempotencyMiddleware(
             cancellationToken: context.RequestAborted,
             configureHeaders: retryAfterHeader is null
                 ? null
-                : headers => headers.RetryAfter = retryAfterHeader).ConfigureAwait(false);
+                : headers => headers.RetryAfter = retryAfterHeader);
     }
 
     private static Task WriteUnavailableAsync(HttpContext context)

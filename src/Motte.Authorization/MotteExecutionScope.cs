@@ -18,11 +18,11 @@ public sealed class MotteExecutionScope(
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(action);
-        var tenant = await ResolveTenantAsync(principal, tenantId, cancellationToken).ConfigureAwait(false);
+        var tenant = await ResolveTenantAsync(principal, tenantId, cancellationToken);
         using (executionContext.Set(principal))
         using (currentTenant.Change(tenant))
         {
-            await action(cancellationToken).ConfigureAwait(false);
+            await action(cancellationToken);
         }
     }
 
@@ -34,11 +34,11 @@ public sealed class MotteExecutionScope(
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(action);
-        var tenant = await ResolveTenantAsync(principal, tenantId, cancellationToken).ConfigureAwait(false);
+        var tenant = await ResolveTenantAsync(principal, tenantId, cancellationToken);
         using (executionContext.Set(principal))
         using (currentTenant.Change(tenant))
         {
-            return await action(cancellationToken).ConfigureAwait(false);
+            return await action(cancellationToken);
         }
     }
 
@@ -50,14 +50,14 @@ public sealed class MotteExecutionScope(
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(action);
-        var tenant = await ResolveTenantAsync(principal, tenantId, cancellationToken).ConfigureAwait(false);
+        var tenant = await ResolveTenantAsync(principal, tenantId, cancellationToken);
         using (executionContext.Set(principal))
         using (currentTenant.Change(tenant))
         {
             // Inside the tenant, not outside it: the scope is where the ORM gets built, and that is the
             // moment a per-tenant database is chosen.
             using var scope = services.CreateScope();
-            await action(scope.ServiceProvider, cancellationToken).ConfigureAwait(false);
+            await action(scope.ServiceProvider, cancellationToken);
         }
     }
 
@@ -69,12 +69,12 @@ public sealed class MotteExecutionScope(
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(action);
-        var tenant = await ResolveTenantAsync(principal, tenantId, cancellationToken).ConfigureAwait(false);
+        var tenant = await ResolveTenantAsync(principal, tenantId, cancellationToken);
         using (executionContext.Set(principal))
         using (currentTenant.Change(tenant))
         {
             using var scope = services.CreateScope();
-            return await action(scope.ServiceProvider, cancellationToken).ConfigureAwait(false);
+            return await action(scope.ServiceProvider, cancellationToken);
         }
     }
 
@@ -92,7 +92,7 @@ public sealed class MotteExecutionScope(
         var store = services.GetService<ITenantStore>()
             ?? throw new InvalidOperationException(
                 "Running work inside a tenant requires an ITenantStore; register MotteMultiTenancyModule.");
-        return await store.FindByIdAsync(id, cancellationToken).ConfigureAwait(false)
+        return await store.FindByIdAsync(id, cancellationToken)
             ?? throw new InvalidOperationException($"Tenant {id} is not registered or is disabled.");
     }
 }

@@ -34,8 +34,7 @@ public sealed class MotteResourceAuthorizationService(
         foreach (var evaluator in services.GetServices<IResourceAccessEvaluator<TResource>>())
         {
             var decision = await evaluator
-                .EvaluateAsync(resource, context, cancellationToken)
-                .ConfigureAwait(false);
+                .EvaluateAsync(resource, context, cancellationToken);
             switch (decision.Kind)
             {
                 case ResourceAccessDecisionKind.Denied:
@@ -52,7 +51,7 @@ public sealed class MotteResourceAuthorizationService(
             return ResourceAccessDecision.Allow();
         }
 
-        return await checker.IsGrantedAsync(permission, cancellationToken).ConfigureAwait(false)
+        return await checker.IsGrantedAsync(permission, cancellationToken)
             ? ResourceAccessDecision.Allow()
             : ResourceAccessDecision.Deny($"The subject does not hold '{permission}'.");
     }
@@ -64,7 +63,7 @@ public sealed class MotteResourceAuthorizationService(
         CancellationToken cancellationToken = default)
         where TResource : class
     {
-        var decision = await AuthorizeAsync(resource, permission, cancellationToken).ConfigureAwait(false);
+        var decision = await AuthorizeAsync(resource, permission, cancellationToken);
         if (decision.Kind == ResourceAccessDecisionKind.Denied)
         {
             throw new MotteForbiddenException(

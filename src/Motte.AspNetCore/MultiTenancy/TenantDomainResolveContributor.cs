@@ -40,7 +40,7 @@ public sealed class TenantDomainResolveContributor(
                 continue;
             }
 
-            var tenant = await store.FindByKeyAsync(mapping.TenantKey, cancellationToken).ConfigureAwait(false);
+            var tenant = await store.FindByKeyAsync(mapping.TenantKey, cancellationToken);
             if (tenant is not null)
             {
                 return TenantResolveOutcome.Resolved(tenant, TenantResolveSource.Domain);

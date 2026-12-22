@@ -28,7 +28,7 @@ public sealed class MotteTenantMemberValidator(
             return false;
         }
 
-        var tenant = await tenantStore.FindByIdAsync(tenantId, cancellationToken).ConfigureAwait(false);
+        var tenant = await tenantStore.FindByIdAsync(tenantId, cancellationToken);
         if (tenant is null)
         {
             return false;
@@ -40,8 +40,7 @@ public sealed class MotteTenantMemberValidator(
             var db = scope.ServiceProvider.GetRequiredService<MotteIdentityDbContext>();
             var user = await db.Users
                 .Where(candidate => candidate.Id == subjectId)
-                .FirstOrDefaultAsync(cancellationToken)
-                .ConfigureAwait(false);
+                .FirstOrDefaultAsync(cancellationToken);
             return user is { IsEnabled: true };
         }
     }

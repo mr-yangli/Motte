@@ -45,9 +45,9 @@ public sealed class LocalMotteBlobProvider(IOptions<MotteBlobStoringOptions> opt
             try
             {
                 int read;
-                while ((read = await source.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken).ConfigureAwait(false)) > 0)
+                while ((read = await source.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken)) > 0)
                 {
-                    await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+                    await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
                     written += read;
                 }
             }

@@ -34,10 +34,10 @@ public sealed class MotteApiCryptoMiddleware(
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(cryptoSessionService);
 
-        if (!await cryptoState.IsEnabledAsync(context.RequestAborted).ConfigureAwait(false)
+        if (!await cryptoState.IsEnabledAsync(context.RequestAborted)
             || IsExempt(context, options.Value))
         {
-            await next(context).ConfigureAwait(false);
+            await next(context);
             return;
         }
 
@@ -45,14 +45,14 @@ public sealed class MotteApiCryptoMiddleware(
         var decryptRequest = mode is CryptoMode.Both or CryptoMode.RequestOnly;
         var encryptResponse = mode is CryptoMode.Both or CryptoMode.ResponseOnly;
 
-        var sessionKey = await GetSessionKeyAsync(context, cryptoSessionService).ConfigureAwait(false);
+        var sessionKey = await GetSessionKeyAsync(context, cryptoSessionService);
         if (sessionKey is null)
         {
             await WriteErrorAsync(
                 context,
                 StatusCodes.Status401Unauthorized,
                 CryptoErrorCodes.KeyExpired,
-                "Session key is missing, expired or does not belong to the current user.").ConfigureAwait(false);
+                "Session key is missing, expired or does not belong to the current user.");
             return;
         }
 
@@ -62,7 +62,7 @@ public sealed class MotteApiCryptoMiddleware(
                 context,
                 StatusCodes.Status400BadRequest,
                 CryptoErrorCodes.TimestampSkew,
-                "Request timestamp is missing or out of tolerance.").ConfigureAwait(false);
+                "Request timestamp is missing or out of tolerance.");
             return;
         }
 
@@ -71,7 +71,7 @@ public sealed class MotteApiCryptoMiddleware(
             var bodyText = string.Empty;
             using (var reader = new StreamReader(context.Request.Body, Encoding.UTF8, leaveOpen: true))
             {
-                bodyText = (await reader.ReadToEndAsync(context.RequestAborted).ConfigureAwait(false)).Trim();
+                bodyText = (await reader.ReadToEndAsync(context.RequestAborted)).Trim();
             }
 
             if (bodyText.Length > 0)
@@ -82,7 +82,7 @@ public sealed class MotteApiCryptoMiddleware(
                         context,
                         StatusCodes.Status400BadRequest,
                         CryptoErrorCodes.PlaintextRejected,
-                        "This endpoint requires an encrypted request body.").ConfigureAwait(false);
+                        "This endpoint requires an encrypted request body.");
                     return;
                 }
 
@@ -98,7 +98,7 @@ public sealed class MotteApiCryptoMiddleware(
                         context,
                         StatusCodes.Status400BadRequest,
                         CryptoErrorCodes.DecryptFailed,
-                        "Failed to decrypt the request body.").ConfigureAwait(false);
+                        "Failed to decrypt the request body.");
                     return;
                 }
 
@@ -114,7 +114,7 @@ public sealed class MotteApiCryptoMiddleware(
 
         if (!encryptResponse)
         {
-            await next(context).ConfigureAwait(false);
+            await next(context);
             return;
         }
 
@@ -123,7 +123,7 @@ public sealed class MotteApiCryptoMiddleware(
         context.Response.Body = buffer;
         try
         {
-            await next(context).ConfigureAwait(false);
+            await next(context);
         }
         finally
         {
@@ -134,7 +134,7 @@ public sealed class MotteApiCryptoMiddleware(
         {
             buffer.Position = 0;
             context.Response.ContentLength = buffer.Length;
-            await buffer.CopyToAsync(originalBody, context.RequestAborted).ConfigureAwait(false);
+            await buffer.CopyToAsync(originalBody, context.RequestAborted);
             return;
         }
 
@@ -145,7 +145,7 @@ public sealed class MotteApiCryptoMiddleware(
         context.Response.Headers[CryptoHttpHeaders.Encrypted] = "true";
         context.Response.Headers.Remove("ETag");
         context.Response.Headers.Remove("Content-MD5");
-        await originalBody.WriteAsync(payload, context.RequestAborted).ConfigureAwait(false);
+        await originalBody.WriteAsync(payload, context.RequestAborted);
     }
 
     private static bool IsExempt(HttpContext context, MotteApiCryptoOptions options)
@@ -202,7 +202,7 @@ public sealed class MotteApiCryptoMiddleware(
             return null;
         }
 
-        var entry = await sessionService.GetSessionKeyAsync(keyId, context.RequestAborted).ConfigureAwait(false);
+        var entry = await sessionService.GetSessionKeyAsync(keyId, context.RequestAborted);
         if (entry is null || entry.Length != 32)
         {
             return null;
@@ -243,7 +243,7 @@ public sealed class MotteApiCryptoMiddleware(
             statusCode,
             code,
             message,
-            cancellationToken: context.RequestAborted).ConfigureAwait(false);
+            cancellationToken: context.RequestAborted);
 
     private static bool IsEncryptedPayload(byte[] payload)
         => payload.Length >= NonceSize + TagSize;

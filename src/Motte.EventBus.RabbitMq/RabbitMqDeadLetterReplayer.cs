@@ -45,31 +45,31 @@ public sealed class RabbitMqDeadLetterReplayer(
             Uri = new Uri(settings.ConnectionString!),
             RequestedConnectionTimeout = TimeSpan.FromSeconds(5),
         };
-        await using var connection = await factory.CreateConnectionAsync("motte-eventbus-dlq-replay", cancellationToken).ConfigureAwait(false);
+        await using var connection = await factory.CreateConnectionAsync("motte-eventbus-dlq-replay", cancellationToken);
         await using var channel = await connection.CreateChannelAsync(
             new CreateChannelOptions(publisherConfirmationsEnabled: true, publisherConfirmationTrackingEnabled: true),
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken);
         await channel.QueueDeclareAsync(
             queue: settings.DeadLetterQueueName,
             durable: true,
             exclusive: false,
             autoDelete: false,
             arguments: null,
-            cancellationToken: cancellationToken).ConfigureAwait(false);
+            cancellationToken: cancellationToken);
         await channel.ExchangeDeclareAsync(
             exchange: settings.ExchangeName,
             type: settings.ExchangeType,
             durable: true,
             autoDelete: false,
             arguments: null,
-            cancellationToken: cancellationToken).ConfigureAwait(false);
+            cancellationToken: cancellationToken);
 
         var replayed = 0;
         var failed = 0;
         for (var index = 0; index < maxMessages; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var delivery = await channel.BasicGetAsync(settings.DeadLetterQueueName, autoAck: false, cancellationToken).ConfigureAwait(false);
+            var delivery = await channel.BasicGetAsync(settings.DeadLetterQueueName, autoAck: false, cancellationToken);
             if (delivery is null)
             {
                 break;
@@ -80,7 +80,7 @@ public sealed class RabbitMqDeadLetterReplayer(
                 var envelope = MotteEventJson.DeserializeEnvelope(Encoding.UTF8.GetString(delivery.Body.Span));
                 if (beforeRepublish is not null)
                 {
-                    await beforeRepublish(envelope, cancellationToken).ConfigureAwait(false);
+                    await beforeRepublish(envelope, cancellationToken);
                 }
 
                 var routingKey = HeaderText(delivery.BasicProperties?.Headers, OriginalRoutingKeyHeader);
@@ -95,19 +95,19 @@ public sealed class RabbitMqDeadLetterReplayer(
                     mandatory: false,
                     basicProperties: BuildProperties(delivery.BasicProperties),
                     body: delivery.Body,
-                    cancellationToken: cancellationToken).ConfigureAwait(false);
-                await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, cancellationToken: CancellationToken.None).ConfigureAwait(false);
+                    cancellationToken: cancellationToken);
+                await channel.BasicAckAsync(delivery.DeliveryTag, multiple: false, cancellationToken: CancellationToken.None);
                 replayed++;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                await TryNackAsync(channel, delivery.DeliveryTag).ConfigureAwait(false);
+                await TryNackAsync(channel, delivery.DeliveryTag);
                 throw;
             }
             catch (Exception exception)
             {
                 failed++;
-                await TryNackAsync(channel, delivery.DeliveryTag).ConfigureAwait(false);
+                await TryNackAsync(channel, delivery.DeliveryTag);
                 logger?.LogWarning(
                     exception,
                     "Dead-letter replay of {MessageId} failed; it stays in {DeadLetterQueue}.",
@@ -183,7 +183,7 @@ public sealed class RabbitMqDeadLetterReplayer(
     {
         try
         {
-            await channel.BasicNackAsync(deliveryTag, multiple: false, requeue: true, cancellationToken: CancellationToken.None).ConfigureAwait(false);
+            await channel.BasicNackAsync(deliveryTag, multiple: false, requeue: true, cancellationToken: CancellationToken.None);
         }
         catch
         {

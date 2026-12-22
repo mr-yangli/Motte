@@ -38,7 +38,7 @@ public sealed class MottePermissionChecker(
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(names);
-        var granted = await GetGrantedSetAsync(cancellationToken).ConfigureAwait(false);
+        var granted = await GetGrantedSetAsync(cancellationToken);
         var results = new Dictionary<string, bool>(StringComparer.Ordinal);
         foreach (var name in names)
         {
@@ -65,7 +65,7 @@ public sealed class MottePermissionChecker(
             return requireAll;
         }
 
-        var granted = await GetGrantedSetAsync(cancellationToken).ConfigureAwait(false);
+        var granted = await GetGrantedSetAsync(cancellationToken);
         foreach (var name in names)
         {
             if (granted.Contains(name) != requireAll)
@@ -109,8 +109,8 @@ public sealed class MottePermissionChecker(
         long cacheState = 0;
         if (cacheable)
         {
-            cacheState = await cache.GetStateAsync(tenantId, userId, cancellationToken).ConfigureAwait(false);
-            var cached = await cache.GetAsync(tenantId, userId, cacheState, cancellationToken).ConfigureAwait(false);
+            cacheState = await cache.GetStateAsync(tenantId, userId, cancellationToken);
+            var cached = await cache.GetAsync(tenantId, userId, cacheState, cancellationToken);
             if (cached is not null)
             {
                 return Remember(cached, tenantId, userId, mark);
@@ -142,7 +142,7 @@ public sealed class MottePermissionChecker(
             var denied = new HashSet<string>(StringComparer.Ordinal);
             foreach (var provider in _providers)
             {
-                var states = await provider.CheckAsync(context, cancellationToken).ConfigureAwait(false);
+                var states = await provider.CheckAsync(context, cancellationToken);
                 foreach (var state in states)
                 {
                     switch (state.Value)
@@ -162,7 +162,7 @@ public sealed class MottePermissionChecker(
 
         if (cacheable)
         {
-            await cache.SetAsync(tenantId, userId, cacheState, granted, cancellationToken).ConfigureAwait(false);
+            await cache.SetAsync(tenantId, userId, cacheState, granted, cancellationToken);
         }
 
         return Remember(granted, tenantId, userId, mark);

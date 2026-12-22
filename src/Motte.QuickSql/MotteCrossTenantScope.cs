@@ -19,9 +19,9 @@ public sealed class MotteCrossTenantScope(
     {
         await RunAsync<object?>(purpose, async (session, token) =>
         {
-            await action(session, token).ConfigureAwait(false);
+            await action(session, token);
             return null;
-        }, cancellationToken).ConfigureAwait(false);
+        }, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -56,7 +56,7 @@ public sealed class MotteCrossTenantScope(
                     new Session(
                         scope.ServiceProvider.GetRequiredService<QuickSqlOrm>(),
                         scope.ServiceProvider),
-                    cancellationToken).ConfigureAwait(false);
+                    cancellationToken);
                 outcome = "completed";
                 return result;
             }
@@ -77,9 +77,9 @@ public sealed class MotteCrossTenantScope(
     {
         await RunForTenantAsync<object?>(purpose, tenant, async (session, token) =>
         {
-            await action(session, token).ConfigureAwait(false);
+            await action(session, token);
             return null;
-        }, cancellationToken).ConfigureAwait(false);
+        }, cancellationToken);
     }
 
     /// <inheritdoc />
@@ -95,7 +95,7 @@ public sealed class MotteCrossTenantScope(
         var store = services.GetService<ITenantStore>();
         var registered = store is null
             ? tenant
-            : await store.FindByIdAsync(tenant.Id, cancellationToken).ConfigureAwait(false)
+            : await store.FindByIdAsync(tenant.Id, cancellationToken)
                 ?? throw new InvalidOperationException($"Tenant {tenant.Id} is not registered or is disabled.");
 
         var currentTenant = services.GetRequiredService<ICurrentTenant>();
@@ -116,7 +116,7 @@ public sealed class MotteCrossTenantScope(
                 new Session(
                     scope.ServiceProvider.GetRequiredService<QuickSqlOrm>(),
                     scope.ServiceProvider),
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken);
         }
     }
 

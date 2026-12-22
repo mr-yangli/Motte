@@ -66,6 +66,6 @@ public static class MotteApiResponseWriter
                 message,
                 data,
                 httpContext.TraceIdentifier),
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken);
     }
 }

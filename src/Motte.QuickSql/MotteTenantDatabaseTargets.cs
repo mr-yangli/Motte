@@ -24,7 +24,7 @@ public static class MotteTenantDatabaseTargets
         }
 
         List<TenantInfo?> targets = [null];
-        foreach (var tenant in await store.GetListAsync(cancellationToken).ConfigureAwait(false))
+        foreach (var tenant in await store.GetListAsync(cancellationToken))
         {
             if (!tenant.IsSharedDatabase)
             {

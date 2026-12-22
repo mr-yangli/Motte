@@ -38,8 +38,7 @@ public sealed class MotteRefreshTokenRetentionParticipant(IOptions<MotteRetentio
             .OrderBy(token => token.ExpiresAt)
             .Take(batchSize)
             .Select(token => token.Id)
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .ToListAsync(cancellationToken);
         if (keys.Count == 0)
         {
             return 0;
@@ -52,7 +51,6 @@ public sealed class MotteRefreshTokenRetentionParticipant(IOptions<MotteRetentio
             .Where(token => keys.Contains(token.Id)
                 && token.ExpiresAt < cutoff
                 && (token.RevokedAt == null || token.RevokedAt < cutoff))
-            .ExecuteAffrowsAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .ExecuteAffrowsAsync(cancellationToken);
     }
 }

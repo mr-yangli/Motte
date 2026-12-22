@@ -12,8 +12,7 @@ public sealed class MottePermissionHandler(IMottePermissionChecker checker) : Au
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(requirement);
-        var states = await checker.IsGrantedAsync([.. requirement.PermissionNames], CancellationToken.None)
-            .ConfigureAwait(false);
+        var states = await checker.IsGrantedAsync([.. requirement.PermissionNames], CancellationToken.None);
 
         var satisfied = requirement.RequireAllPermissions;
         foreach (var name in requirement.PermissionNames)

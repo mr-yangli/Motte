@@ -62,7 +62,7 @@ internal sealed class MotteQuickSqlUnitOfWorkManager(
             transaction = orm.BeginSessionTransaction(options.IsolationLevel);
         }
 
-        await Task.CompletedTask.ConfigureAwait(false);
+        await Task.CompletedTask;
 
         _begun = true;
         _current = new MotteQuickSqlUnitOfWork(options, transaction, OnCompleted, LogPostCommitFailure);
