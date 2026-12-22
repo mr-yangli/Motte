@@ -91,7 +91,7 @@ app.Run();
 | `Motte.AuditLogging` | 四类审计记录（操作/动作/变更/错误）、按名脱敏、与业务同事务提交 |
 | `Motte.EventBus.[Abstractions|Local]` | 领域事件与工作单元相位绑定 |
 | `Motte.Idempotency[.QuickSql]` | `Idempotency-Key` 存储契约与同事务提交的 QuickSql 实现 |
-| `Motte.AspNetCore[.Crypto|.Scalar]` | 统一 envelope、全局异常处理、幂等/载荷保护中间件、OpenAPI 与 Scalar、`MapMotteHealthEndpoints()` 的 liveness/readiness |
+| `Motte.AspNetCore[.Crypto|.Scalar]` | 统一 envelope、全局异常处理、幂等中间件、可选 API 加解密（RSA 协商 + AES-GCM 请求/响应 + 登录密码字段 RSA）、OpenAPI 与 Scalar、`MapMotteHealthEndpoints()` 的 liveness/readiness |
 | `Motte.Generators` | 编译期动态 API endpoint 生成、每模块数据库上下文。**不单独安装**：它作为 analyzer 随 `Motte.AspNetCore` 与 `Motte.ObjectMapping.Mapperly` 进来 |
 | `Motte.BlobStoring[.QuickSql]` | 对象存储：服务端生成 key、按元数据行裁决授权、provider 能力声明；本地 provider 离线可用，MinIO / OSS 待活靶（[object-storage.md](docs/object-storage.md)） |
 | `Motte.Validation` / `Motte.ObjectMapping[.Mapperly]` | DataAnnotations 与自定义校验器；显式映射契约与源生成映射 |

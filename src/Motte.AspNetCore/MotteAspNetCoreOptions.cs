@@ -8,7 +8,7 @@ namespace Motte.AspNetCore;
 /// Every member is bound from <c>Motte:AspNetCore</c>, so turning a middleware on or off is a
 /// configuration change. The order is fixed and is the one the design documents (§6.2), because most of
 /// it is a security argument rather than a preference: tenant resolution needs the authenticated
-/// principal, payload protection must precede idempotency so the fingerprint is taken over plaintext.
+/// principal, API encryption must precede idempotency so the fingerprint is taken over plaintext.
 /// </para>
 /// <para>
 /// A <see langword="null"/> switch means "use it when the host registered what it needs", so a host that
@@ -63,12 +63,6 @@ public sealed class MotteAspNetCoreOptions
     /// <c>UseMotteRateLimiter()</c> itself or sets this to <see langword="true"/>.
     /// </summary>
     public bool? UseRateLimiter { get; set; }
-
-    /// <summary>
-    /// Gets or sets whether encrypted payloads are processed. Null uses it whenever a payload key provider
-    /// is registered.
-    /// </summary>
-    public bool? UsePayloadProtection { get; set; }
 
     /// <summary>
     /// Gets or sets whether requests are audited. Null uses it whenever an audit log writer is registered.

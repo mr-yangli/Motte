@@ -123,7 +123,7 @@ public static class MottePipelineApplicationBuilderExtensions
         foreach (var (order, assemblyQualifiedName, name) in new[]
                  {
                      (MottePipelineOrder.AuditLogging, "Motte.AuditLogging.IMotteAuditLogWriter, Motte.AuditLogging", "Audit logging"),
-                     (MottePipelineOrder.PayloadProtection, "Motte.AspNetCore.Crypto.IMottePayloadKeyProvider, Motte.AspNetCore.Crypto", "Payload protection"),
+                     (MottePipelineOrder.ApiCrypto, "Motte.AspNetCore.Crypto.IAesGcmCryptoProvider, Motte.AspNetCore.Crypto", "API crypto"),
                  })
         {
             if (orders.Contains(order))

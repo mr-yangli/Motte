@@ -15,6 +15,7 @@
 | 节 | 类型 | 归属包 |
 | --- | --- | --- |
 | `Motte:AspNetCore` | `MotteAspNetCoreOptions` | `Motte.AspNetCore` |
+| `Motte:ApiCrypto` | `MotteApiCryptoOptions` | `Motte.AspNetCore.Crypto` |
 | `Motte:HttpApi` | `MotteHttpApiOptions` | `Motte.AspNetCore` |
 | `Motte:QuickSql` | `MotteQuickSqlOptions` | `Motte.QuickSql` |
 | `Motte:Retention` | `MotteRetentionOptions` | `Motte.QuickSql` |
@@ -33,7 +34,7 @@
 
 ## 只有宿主传了 IConfiguration 才绑定的节
 
-`Motte:Idempotency`（`AddMotteIdempotency(configuration)`）与 `Motte:PayloadProtection`（`AddMottePayloadProtection(configuration)`）。这两处不绑模块自己的 `ConfigureServices`，因为开关本身是宿主调的；传了 `null` 配置就只认代码。重复调用不会把校验注册第二遍（用 `*OptionsAnchor` 挡），否则同一条错误会在启动日志里报两次。
+`Motte:Idempotency`（`AddMotteIdempotency(configuration)`）不绑模块自己的 `ConfigureServices`，因为开关本身是宿主调的；传了 `null` 配置就只认代码。重复调用不会把校验注册第二遍（用 `*OptionsAnchor` 挡），否则同一条错误会在启动日志里报两次。
 
 ## Motte:AspNetCore —— 管线开关
 
@@ -46,7 +47,6 @@
 | `UseTenantResolution` | `null` | 注册了租户解析贡献者时才跑 |
 | `UseAuthorization` | `null` | 注册了授权服务时才跑 |
 | `UseRateLimiter` | `null` | 宿主注册过 Motte 限流策略时才跑 |
-| `UsePayloadProtection` | `null` | 有载荷密钥 provider 时才跑 |
 | `UseAuditLogging` | `null` | 注册了审计写入器时才跑 |
 | `UseIdempotency` | `null` | 注册了幂等存储时才跑 |
 | `UseCorrelation` | `null` | 采纳并回写相关性 id |
@@ -215,8 +215,15 @@
 | `Motte:Idempotency:MaxResponseBodyBytes` | `1 MiB` | 留存以便重放的最大响应体 |
 | `Motte:Idempotency:InProgressLease` | `5m` | 未完成占位挡重试的时长，必须盖过最慢端点 |
 | `Motte:Idempotency:RetentionPeriod` | `24h` | 已完成响应可重放多久 |
-| `Motte:PayloadProtection:MaxPayloadBytes` | `1 MiB` | **1B..16 MiB** |
-| `Motte:PayloadProtection:AllowedClockSkew` | `2m` | 时间戳容差兼重放窗口 |
+| `Motte:ApiCrypto:Enable` | `false` | 是否启用协商式 API 加解密；中间件与会话端点按它判断 |
+| `Motte:ApiCrypto:KeyVersion` | `1` | 公钥版本，用于轮换识别 |
+| `Motte:ApiCrypto:SessionKeyTtlMinutes` | `120` | **1..1440**；会话 AES 密钥有效期 |
+| `Motte:ApiCrypto:TimestampToleranceSeconds` | `300` | **1..3600**；请求时间戳容差 |
+| `Motte:ApiCrypto:MaxBufferBytes` | `20 MiB` | >0；响应加密缓冲上限配置 |
+| `Motte:ApiCrypto:RequireEncryptedPassword` | `true` | 启用时是否要求密码字段为 `enc:v1:` RSA 密文 |
+| `Motte:ApiCrypto:CryptoExcludedPaths` | 内置列表 | 豁免报文加解密的路径前缀；默认含 `/api/crypto`、`/api/auth`、`/health`、`/alive`、`/openapi`、`/scalar`、`/signalr-hubs` |
+| `Motte:ApiCrypto:PasswordCryptoPaths` | `["/api/auth/login"]` | 做密码字段 RSA 解密的 POST JSON 路径 |
+| `Motte:ApiCrypto:RsaPublicKey` / `:RsaPrivateKey` | `null` | PEM 密钥对；未配置时生成并缓存到 `IMotteCache` |
 | `Motte:BlobStoring:DefaultProvider` | `local` | 容器没点名 provider 时用这颗 |
 | `Motte:BlobStoring:LocalRoot` | `null` | 用本地 provider 时必填，否则启动即拒 |
 | `Motte:BlobStoring:MaxBytes` | `64 MiB` | ≥1，单个对象上限；容器只能收紧 |

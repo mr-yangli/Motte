@@ -33,8 +33,8 @@ public static class MottePipelineOrder
     /// <summary>Rate limiting: rejects cheaply, before any body is buffered.</summary>
     public const int RateLimiting = 400;
 
-    /// <summary>Payload protection: decrypts, so later steps see plaintext.</summary>
-    public const int PayloadProtection = 500;
+    /// <summary>API crypto: decrypts and encrypts, so later steps see plaintext.</summary>
+    public const int ApiCrypto = 500;
 
     /// <summary>Audit logging: records the request under its resolved actor and tenant.</summary>
     public const int AuditLogging = 600;

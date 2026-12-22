@@ -15,7 +15,6 @@ public sealed class MotteApplicationEndpointGenerator : IIncrementalGenerator
     private const string ApplicationServiceMetadataName = "Motte.AspNetCore.HttpApi.IApplicationService";
     private const string RouteAttributeMetadataName = "Motte.AspNetCore.HttpApi.MotteRouteAttribute";
     private const string ApiOperationMetadataName = "Motte.AspNetCore.HttpApi.MotteApiOperationAttribute";
-    private const string PayloadProtectionMetadataName = "Motte.AspNetCore.HttpApi.MottePayloadProtectionAttribute";
     private const string RateLimitMetadataName = "Motte.AspNetCore.HttpApi.MotteRateLimitAttribute";
     private const string IdempotentMetadataName = "Motte.AspNetCore.HttpApi.MotteIdempotentAttribute";
     private const string DisableAuditingMetadataName = "Motte.AuditLogging.DisableMotteAuditingAttribute";
@@ -49,14 +48,6 @@ public sealed class MotteApplicationEndpointGenerator : IIncrementalGenerator
         "MOTTEAPI003",
         "Application service parameter binding is invalid",
         "Parameter '{0}' on application service method '{1}' must have exactly one supported binding attribute (FromRoute, FromQuery, FromBody, or FromServices), or be a CancellationToken",
-        "Motte.HttpApi",
-        DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
-
-    private static readonly DiagnosticDescriptor InvalidPayloadProtection = new(
-        "MOTTEAPI004",
-        "Payload protection requires a JSON body",
-        "Application service endpoint '{0}' cannot use payload protection without one FromBody parameter",
         "Motte.HttpApi",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
@@ -217,8 +208,6 @@ public sealed class MotteApplicationEndpointGenerator : IIncrementalGenerator
                     continue;
                 }
 
-                var usesPayloadProtection = method.GetAttributes().Any(
-                    attribute => attribute.AttributeClass?.ToDisplayString() == PayloadProtectionMetadataName);
                 foreach (var parameter in method.Parameters)
                 {
                     if (parameter.RefKind != RefKind.None)
@@ -278,15 +267,6 @@ public sealed class MotteApplicationEndpointGenerator : IIncrementalGenerator
                         ReportInvalidService(context, serviceType, method, "route placeholders must match FromRoute parameters, and a method may have at most one FromBody parameter");
                     }
 
-                    continue;
-                }
-
-                if (usesPayloadProtection && bodyParameterCount != 1)
-                {
-                    context.ReportDiagnostic(Diagnostic.Create(
-                        InvalidPayloadProtection,
-                        method.Locations.FirstOrDefault(static location => location.IsInSource),
-                        method.Name));
                     continue;
                 }
 
@@ -821,13 +801,6 @@ public sealed class MotteApplicationEndpointGenerator : IIncrementalGenerator
         }
 
         AppendOpenApiMetadata(source, endpoint, localName);
-
-        if (GetAttributes(endpoint.Method, PayloadProtectionMetadataName).Count > 0)
-        {
-            source.Append("        ")
-                .Append(localName)
-                .AppendLine(".WithMetadata(new global::Motte.AspNetCore.HttpApi.MottePayloadProtectionAttribute());");
-        }
 
         var authorizations = GetAttributes(endpoint.Method, AuthorizeMetadataName);
         if (endpoint.Method.ContainingType is { } declaringType

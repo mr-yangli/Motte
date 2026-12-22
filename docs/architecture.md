@@ -278,7 +278,7 @@ framework/
 | `Motte.BlobStoring.Minio` / `.Aliyun` | MinIO 与阿里云 OSS provider（分别按需引用） | BlobStoring、对应 SDK |
 | `Motte.Sms` / `Motte.Sms.Aliyun` | provider-neutral 短信契约；阿里云发送/回执适配 | Core；Aliyun provider 依赖短信 SDK |
 | `Motte.AspNetCore.Serilog` | 可选 Serilog request logging 接入，sink 由 Host 配置 | AspNetCore、Serilog.AspNetCore |
-| `Motte.AspNetCore.Crypto` / `.SignalR` | 可选 endpoint 载荷加解密；可选实时 Hub | AspNetCore、Security；SignalR 另依赖 MultiTenancy |
+| `Motte.AspNetCore.Crypto` / `.SignalR` | 可选 API 加解密（RSA 协商 + AES-GCM 请求/响应 + 登录密码字段 RSA）；可选实时 Hub | AspNetCore、Caching；SignalR 另依赖 MultiTenancy |
 | `Motte.BlobStoring.FileSystem` | 本地开发/测试对象存储 | BlobStoring |
 
 业务模块只引用自己使用的契约和框架抽象；应用 Host 是 provider 组合根。身份、授权、租户、持久化、Outbox、后台作业之间的主要依赖方向如下：
@@ -606,7 +606,6 @@ public override void ConfigureServices(MotteModuleContext context)
 - 生成 handler 在调用应用服务前通过 `IMotteValidationService<T>` 验证 route/query/body 输入，跳过服务依赖和 `CancellationToken`；验证错误走统一 400 envelope。
 - `Task`、`Task<T>`、`ValueTask`、`ValueTask<T>` 返回值；普通结果包装为统一 envelope，`MotteResult<T>` 通过 `ToApiResult` 保留失败 HTTP status。
 - 方法上的 `AuthorizeAttribute` / `AllowAnonymousAttribute` 元数据；Host 仍需配置并启用标准 ASP.NET Core Authorization middleware。
-- 方法上的 `[MottePayloadProtection]` 元数据；生成器要求恰好一个 `[FromBody]` 参数，否则报告 `MOTTEAPI004`。Host 可选择性启用对应中间件。
 - 编译期检查重复 HTTP method/route、无法绑定参数、非法 service method，并给出诊断。
 
 服务实现仍由业务模块显式注册到 DI；生成器只暴露接口 endpoint，不自动实例化或注册业务实现。每个包含应用服务契约的 consumer compilation 单独生成扩展，Host 显式映射各业务模块生成的方法；首版只扫描接口上直接声明的路由方法，不做运行时程序集扫描。生成的 endpoint 提供默认服务 tag、envelope 成功/错误响应 metadata，以及 `[MotteApiOperation]` 自定义 tag、summary 和 description。`MapGroup` 约定和版本管理仍待实现。
@@ -633,11 +632,11 @@ Forwarded headers / request limits
 → response mapping
 ```
 
-按此顺序配置 `UseMotteRateLimiter()`（必须在 routing 后；使用主体 partition 时应在 authentication 后）、`UseMotteTenantResolution()`、`UseMottePayloadProtection()`、`UseMotteIdempotency()` 和内层 `UseMotteExceptionHandler()`。租户解析排在认证之后：令牌中的 tenant claim 只有在 principal 通过认证后才可信，客户端自选租户的成员校验同样需要已认证主体，放在认证前等于让未验证请求挑选数据边界。载荷保护先解密，使幂等摘要基于解密后的请求，并在响应回程加密已缓存的明文 envelope。内层异常处理器应位于幂等 middleware 内部，使 endpoint 的验证/业务错误也可重放；可在 routing 前另注册外层异常处理器，覆盖前置管线及幂等 provider 错误。认证/授权短路响应仍不加密。租户解析不信任任意请求头：只有 `DomainMappings` 里的受信域名可直接决定租户，header/query 候选必须先通过成员校验；被拒绝的候选返回 403，不会退回 host 作用域而扩大可见范围。
+按此顺序配置 `UseMotteRateLimiter()`（必须在 routing 后；使用主体 partition 时应在 authentication 后）、`UseMotteTenantResolution()`、`UseMotteApiCrypto()`、`UseMotteIdempotency()` 和内层 `UseMotteExceptionHandler()`。租户解析排在认证之后：令牌中的 tenant claim 只有在 principal 通过认证后才可信，客户端自选租户的成员校验同样需要已认证主体，放在认证前等于让未验证请求挑选数据边界。API 加密先解密，使幂等摘要基于解密后的请求，并在响应回程加密已缓存的明文 envelope。内层异常处理器应位于幂等 middleware 内部，使 endpoint 的验证/业务错误也可重放；可在 routing 前另注册外层异常处理器，覆盖前置管线及幂等 provider 错误。认证/授权短路响应仍不加密。租户解析不信任任意请求头：只有 `DomainMappings` 里的受信域名可直接决定租户，header/query 候选必须先通过成员校验；被拒绝的候选返回 403，不会退回 host 作用域而扩大可见范围。
 
 ### 6.2.1 管线贡献者（已实现）
 
-宿主只写一行 `application.UseMottePipeline()`，不再手工排 `Use...` 序列。每个自带 middleware 的包提供一个 `IMottePipelineContributor`：约定扫描登记它（`[MotteCollectionContract(Singleton)]`），`UseMottePipeline()` 按 `Order` 升序执行（`OrderBy` 稳定，同序保持注册序）。位置的唯一真值是 `MottePipelineOrder` 常量：认证 100 → 租户解析 200 → 授权 300 → 限流 400 → 载荷保护 500 → 审计 600 → 幂等 700 → 内层异常处理 800 → OpenAPI 900，间隔 100 以便宿主贡献者插到两个框架步骤之间。这与 §6.2 的因果一致：租户解析要读已验证主体里的 claim，载荷保护必须先解密幂等才有稳定摘要，审计要在主体与租户已解析、响应尚未写出时记录。
+宿主只写一行 `application.UseMottePipeline()`，不再手工排 `Use...` 序列。每个自带 middleware 的包提供一个 `IMottePipelineContributor`：约定扫描登记它（`[MotteCollectionContract(Singleton)]`），`UseMottePipeline()` 按 `Order` 升序执行（`OrderBy` 稳定，同序保持注册序）。位置的唯一真值是 `MottePipelineOrder` 常量：认证 100 → 租户解析 200 → 授权 300 → 限流 400 → API 加密 500 → 审计 600 → 幂等 700 → 内层异常处理 800 → OpenAPI 900，间隔 100 以便宿主贡献者插到两个框架步骤之间。这与 §6.2 的因果一致：租户解析要读已验证主体里的 claim，API 加密必须先解密幂等才有稳定摘要，审计要在主体与租户已解析、响应尚未写出时记录。
 
 贡献者自己判断是否生效（`MottePipelineContext.IsEnabled(bool?, Type)` 三态开关 + 宿主是否注册了该服务），不生效就原样返回。**注册过 ≠ 配好了**：只要程序集被引用，约定扫描就会登记它的服务，而"服务已登记"与"服务的依赖能建起来"是两件事——审计 writer 需要 `QuickSqlOrm`，一个只引用不配库的宿主会在每个请求上抛解析异常。所以带存储依赖的步骤用 `IsResolvable` 在组合期探一次：宿主显式要求过（开关为 true）而建不起来，就在启动时报错说清缺什么；没要求过、只是程序集在路径上，则跳过并记一条 warning 说明少了哪一步、为什么少（沉默缺席会表现成"审计表一直是空的"，追查起来是一下午）。需要映射端点的贡献者通过 `context.MapEndpoints(...)` 登记，统一在全部贡献者跑完后应用；此时 `IApplicationBuilder` 不是 `IEndpointRouteBuilder` 会一次性报错并说明改法，而不是让每个贡献者各报一次。
 
@@ -690,15 +689,13 @@ if (app.Environment.IsDevelopment())
 
 ### 6.5 参数与响应加解密
 
-`Motte.AspNetCore.Crypto` 是本框架自有、可选的应用层载荷保护模块；它不是 TLS 的替代品，也不默认加密所有路由。Host 在应用服务方法上添加 `[MottePayloadProtection]`，并调用 `AddMottePayloadProtection()`、注册密钥提供器和重放存储，再按 §6.2 的次序调用 `UseMottePayloadProtection()`。
+`Motte.AspNetCore.Crypto` 提供可选的协商式 API 加解密模块（配置节 `Motte:ApiCrypto`），依赖宿主注册 `IMotteCache`，不是 TLS 的替代品。`MotteApiCryptoModule` 调用 `AddMotteApiCrypto()` 并从 `Motte:ApiCrypto` 绑定选项；`MotteApiCryptoPipelineContributor` 在管线位置 500 注册 `UseMottePasswordFieldCrypto()`、`UseMotteApiCrypto()` 并映射协商端点。
 
-- 先定义威胁模型：只有当 TLS 终止点/中间代理不在完整信任边界内，或业务协议明确要求端到端载荷保护时，才启用应用层加密；生产环境仍强制 HTTPS。
-- v1 范围限定为 `application/json` request body 与统一 response envelope。Route、query string、普通 header、HTTP status 和协议元数据仍可见；敏感值不得放入 URL。文件流/多段上传与 SignalR payload 不自动进入此机制。
-- 使用 AES-GCM（12-byte nonce、16-byte tag）和版本 1 JSON envelope：`version`、`keyId`、32 个十六进制字符形式的 `requestId`（GUID `N` 格式）、Unix 秒 `issuedAt`、Base64 `nonce` / `ciphertext` / `tag`。请求 AAD 为 UTF-8 的换行分隔字段：`motte-payload`、版本、`request`、大写 HTTP method、原始 escaped path-and-query、key ID、request ID、issuedAt、`0`；响应使用 `response` 和实际 HTTP status。客户端必须使用与服务端完全一致的 path-and-query 字符串。
-- Host 提供 `IMottePayloadKeyProvider`，返回 16/24/32-byte AES key；框架不内置密钥、密钥交换、KMS 或客户端 SDK。未知 key 拒绝请求；提供器/存储遇到暂时故障应抛出 `MottePayloadProtectionUnavailableException`，中间件 fail-closed 并返回 503。生产环境必须通过受保护配置注入密钥并设计轮换/短期重叠。
-- AEAD 防篡改不等于防重放。默认容许时钟偏差为两分钟；请求按 `keyId:requestId` 在成功解密后，通过 Host 提供的 `IMottePayloadReplayStore` 原子登记至接受窗口结束。多实例部署必须使用共享、原子且具 TTL 的存储；没有可靠实现不得启用该功能。
-- 密文载荷默认上限 1 MiB（可配置至 16 MiB）；请求 envelope 的 wire size 另受限。解密失败/过期/重放返回未加密 400，超限返回 413，provider 故障返回 503；认证/授权短路响应保持未加密。标记 endpoint 的成功和业务错误 JSON envelope 均加密；204/205/304 不带响应体，401/403 响应保持原样。
-- 中间件会清理临时请求明文、响应明文缓冲和复制的密钥；不得记录请求/响应内容、密钥或 token。该机制没有内置密钥协商，也不隐藏路由、query、header 或 status，客户端需以受控协议实现配套互操作。
+- 协商：匿名 `GET /api/crypto/public-key` 返回 `{ publicKey, keyVersion, enabled }`；已认证客户端生成 32 字节 AES 会话密钥，用 RSA-OAEP-SHA256 加密后 `POST /api/crypto/session` 换取 `keyId` 与过期时间。RSA 密钥对可来自 `Motte:ApiCrypto:RsaPublicKey` / `RsaPrivateKey`，未配置时生成并缓存到 `IMotteCache`。
+- 请求/响应：除豁免路径外默认双向加密；请求带 `X-Crypto-Key` 和 `X-Crypto-Timestamp`，JSON 请求体为 `base64(nonce12 || ciphertext || tag16)` 的 AES-GCM 密文（base64 以文本 JSON 发送），明文 JSON 请求返回 400 `CRYPTO:010001`，时间戳超差返回 400 `CRYPTO:010002`，会话缺失/过期/不属于当前用户返回 401 `CRYPTO:010003`，解密失败返回 400 `CRYPTO:010004`。JSON 响应用同一会话密钥加密并加响应头 `X-Encrypted: true`；非 JSON/空响应原样透传。
+- 豁免与范围：`CryptoExcludedPaths` 默认包含 `/api/crypto`、`/api/auth`、`/health`、`/alive`、`/openapi`、`/scalar`、`/signalr-hubs`；WebSocket、gRPC 与标注 `[MotteSkipEncrypt]` 的端点豁免；`[MotteEncrypt(Mode = ...)]` 可把方向收窄为 `RequestOnly` 或 `ResponseOnly`。
+- 登录密码字段：`/api/auth/login` 在拿到令牌前无法协商会话密钥，因此密码字段走 RSA-OAEP-SHA256 字段级加密，格式 `enc:v1:<keyVersion>:<base64>`；`PasswordCryptoPaths`（默认 `/api/auth/login`）由 `MottePasswordFieldCryptoMiddleware` 在模型绑定前解密，加密开启且 `RequireEncryptedPassword=true` 时明文密码会被拒绝。
+- 配置项：`Enable`（默认 false）、`KeyVersion`（1）、`SessionKeyTtlMinutes`（120，1..1440）、`TimestampToleranceSeconds`（300，1..3600）、`MaxBufferBytes`（20 MiB）、`RequireEncryptedPassword`（true）。中间件不记录请求/响应内容、密钥或 token；RSA 私钥与会话密钥必须通过受保护配置或缓存管理。
 
 ### 6.6 Localization
 

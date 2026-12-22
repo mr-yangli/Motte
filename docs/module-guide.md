@@ -53,7 +53,7 @@ public sealed class OrdersModule : MotteModule;
 
 ### 4. 端点
 
-把契约接口写成 `IOrderAppService : IApplicationService`，方法上的路由/幂等/限流/载荷保护用属性表达（`[MotteRoute]`、`[MotteIdempotent]`、`[MotteRateLimit]`、`[MottePayloadProtection]`、`[MotteApiOperation]`），`[Authorize]` 写在接口上会被继承。**接口不派生 `IApplicationService` 就没有端点**——生成器给诊断而不是静默跳过。DTO 上的 DataAnnotations 会被递归校验并回结构化 400，标量参数上的校验特性同样进端点。
+把契约接口写成 `IOrderAppService : IApplicationService`，方法上的路由/幂等/限流用属性表达（`[MotteRoute]`、`[MotteIdempotent]`、`[MotteRateLimit]`、`[MotteApiOperation]`），`[Authorize]` 写在接口上会被继承。**接口不派生 `IApplicationService` 就没有端点**——生成器给诊断而不是静默跳过。DTO 上的 DataAnnotations 会被递归校验并回结构化 400，标量参数上的校验特性同样进端点。
 
 生成的端点默认进工作单元（`Motte:HttpApi` 那节可全局调，`[MotteUnitOfWork]` 可单端点覆写）。
 
