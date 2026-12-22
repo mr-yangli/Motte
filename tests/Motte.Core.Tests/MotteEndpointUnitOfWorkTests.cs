@@ -13,7 +13,6 @@ using Motte.AspNetCore;
 using Motte.AspNetCore.Http;
 using Motte.AspNetCore.HttpApi;
 using Motte.Idempotency.QuickSql;
-using Motte.Identity;
 using Motte.Modularity;
 using Motte.MultiTenancy;
 using Motte.QuickSql;
@@ -42,7 +41,7 @@ public sealed class MotteEndpointUnitOfWorkTests : IAsyncLifetime
         builder.Logging.ClearProviders();
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddMotteApplication<EndpointUowHostModule>();
-        builder.Services.Configure<MotteIdentityOptions>(options => options.PasswordIterations = 1_000);
+        builder.Services.AddAuditUserServices();
         builder.Services.AddMotteQuickSqlOrm(DbKind.Sqlite, $"Data Source={_database}", static schema =>
         {
             schema.SchemaSync = SchemaSyncPolicy.Execute;
@@ -272,14 +271,13 @@ public sealed class MotteEndpointUnitOfWorkTests : IAsyncLifetime
     async Task<bool> UserExistsAsync(string name)
     {
         using var scope = _application.Services.CreateScope();
-        var users = scope.ServiceProvider.GetRequiredService<IMotteUserManager>();
+        var users = scope.ServiceProvider.GetRequiredService<TestUserManager>();
         return await users.FindByNameAsync(name, TestContext.Current.CancellationToken) is not null;
     }
 }
 
 [DependsOn(
     typeof(MotteAspNetCoreModule),
-    typeof(MotteIdentityModule),
     typeof(MotteMultiTenancyModule),
     typeof(MotteIdempotencyQuickSqlModule),
     typeof(MotteQuickSqlModule))]
@@ -356,7 +354,7 @@ public interface IEndpointProbeApplicationService : IApplicationService
 }
 
 /// <summary>
-/// Declares its unit of work once for the whole contract, the way <c>IMotteAuthApplicationService</c> does,
+/// Declares its unit of work once for the whole contract, the way an application contract does,
 /// so the interface-level fallback has a route of its own to be read from. Never invoked: an implementation
 /// would need a store, and nothing here is about what the method does.
 /// </summary>
@@ -376,8 +374,8 @@ public interface IInheritedProbeApplicationService : IApplicationService
 /// <param name="IsolationLevel">The isolation level it was opened with, or <see langword="null"/>.</param>
 public sealed record EndpointBoundaryEcho(bool HasBoundary, bool IsTransactional, string? IsolationLevel);
 
-public sealed class EndpointProbeApplicationService(
-    IMotteUserManager users,
+sealed class EndpointProbeApplicationService(
+    TestUserManager users,
     IMotteUnitOfWorkManager unitOfWork) : IEndpointProbeApplicationService
 {
     /// <inheritdoc />

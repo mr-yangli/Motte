@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using QuickSql;
 using QuickSql.Metadata;
 using Motte.Data;
+using Motte.Domain.Entities;
 using QuickSql.Tracking;
 using Motte.Uow;
 
@@ -32,7 +33,7 @@ public abstract class MotteDbContext(QuickSqlOrm orm, IServiceProvider services)
     /// </remarks>
     public override async Task<SaveChangesReport> SaveChangesAsync(CancellationToken ct = default)
     {
-        ApplyMotteConventions();
+        var aggregateEntities = ApplyMotteConventions();
         var report = await base.SaveChangesAsync(ct);
 
         // Without a unit of work there is no participant pass, so the sink persists here instead.
@@ -41,14 +42,17 @@ public abstract class MotteDbContext(QuickSqlOrm orm, IServiceProvider services)
             await sink.FlushAsync(ct);
         }
 
+        // Events are handed over after the write landed so a failed statement cannot publish anything,
+        // and the entity collections are cleared so a later save does not deliver them twice.
+        await MotteAggregateEventTrigger.TriggerAsync(aggregateEntities, ScopeServices, ct);
         return report;
     }
 
     /// <summary>
-    /// Stamps the pending entities. Exposed so a unit of work can apply the same rules when it drives
-    /// several contexts into one commit.
+    /// Stamps the pending entities and collects aggregate roots that raised events. Exposed so a unit of
+    /// work can apply the same rules when it drives several contexts into one commit.
     /// </summary>
-    protected void ApplyMotteConventions()
+    protected IReadOnlyList<object> ApplyMotteConventions()
     {
         var conventions = MotteQuickSqlConventions.Resolve(ScopeServices);
         var sink = conventions.EntityAuditSink;
@@ -56,8 +60,10 @@ public abstract class MotteDbContext(QuickSqlOrm orm, IServiceProvider services)
         // Detect first: an entity whose properties changed by the caller is still Unmodified until then,
         // and the convention pass needs the real state to decide what to stamp.
         ChangeTracker.DetectChanges();
+        List<object>? aggregateEntities = null;
         foreach (var entry in ChangeTracker.Entries())
         {
+            var raisesEvents = entry.Entity is IGeneratesDomainEvents source && HasPendingEvents(source);
             switch (entry.State)
             {
                 case EntityState.Added:
@@ -70,6 +76,11 @@ public abstract class MotteDbContext(QuickSqlOrm orm, IServiceProvider services)
                     conventions.GuardTenant(entry.Entity, isInsert: false);
                     break;
                 default:
+                    if (raisesEvents)
+                    {
+                        (aggregateEntities ??= []).Add(entry.Entity);
+                    }
+
                     continue;
             }
 
@@ -78,8 +89,24 @@ public abstract class MotteDbContext(QuickSqlOrm orm, IServiceProvider services)
             {
                 CaptureChanges(entry, sink);
             }
+
+            // Rotate after capture so the concurrency stamp itself is not reported as a business change.
+            if (entry.State == EntityState.Modified)
+            {
+                conventions.RotateConcurrencyStamp(entry.Entity, entry);
+            }
+
+            if (raisesEvents)
+            {
+                (aggregateEntities ??= []).Add(entry.Entity);
+            }
         }
+
+        return aggregateEntities ?? [];
     }
+
+    static bool HasPendingEvents(IGeneratesDomainEvents source)
+        => source.GetLocalEvents().Any() || source.GetDistributedEvents().Any();
 
     /// <summary>
     /// Hands the audit sink one entity's change set. Rows are written through the same scoped ORM, so an

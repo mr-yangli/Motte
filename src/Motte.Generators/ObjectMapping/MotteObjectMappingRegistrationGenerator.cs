@@ -7,17 +7,18 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace Motte.Generators.ObjectMapping;
 
-/// <summary>Registers discovered mapper types with the object-mapping service collection.</summary>
+/// <summary>Registers discovered mapper and updater types with the object-mapping service collection.</summary>
 [Generator(LanguageNames.CSharp)]
 public sealed class MotteObjectMappingRegistrationGenerator : IIncrementalGenerator
 {
     private const string MapperInterfaceMetadataName = "Motte.ObjectMapping.IMotteObjectMapper`2";
+    private const string UpdaterInterfaceMetadataName = "Motte.ObjectMapping.IMotteObjectUpdater`2";
     private const string GeneratedSourceHintName = "MotteObjectMappingRegistration.g.cs";
 
     private static readonly DiagnosticDescriptor InvalidMapper = new(
         "MOTTEMAP001",
         "Mapper cannot be registered automatically",
-        "Mapper '{0}' is not registered automatically: it must be a non-generic, accessible, concrete class with a public constructor. Register it by hand with AddMotteObjectMapper<TSource, TDestination, TMapper>() when it is meant to be used.",
+        "Mapper '{0}' is not registered automatically: it must be a non-generic, accessible, concrete class with a public constructor. Register it by hand with AddMotteObjectMapper<TSource, TDestination, TMapper>() or AddMotteObjectUpdater<TSource, TDestination, TUpdater>() when it is meant to be used.",
         "Motte.ObjectMapping",
         // A warning rather than an error. Such a mapper is a legitimate type a host registers itself (an open
         // generic like CloneMapper<T>), and failing the build for something that is merely not
@@ -28,7 +29,7 @@ public sealed class MotteObjectMappingRegistrationGenerator : IIncrementalGenera
     private static readonly DiagnosticDescriptor DuplicateMapper = new(
         "MOTTEMAP002",
         "Duplicate object mapper",
-        "More than one mapper is registered for '{0}' to '{1}'",
+        "More than one mapper or updater is registered for '{0}' to '{1}'",
         "Motte.ObjectMapping",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
@@ -57,13 +58,14 @@ public sealed class MotteObjectMappingRegistrationGenerator : IIncrementalGenera
         ImmutableArray<INamedTypeSymbol> candidates)
     {
         var mapperInterface = compilation.GetTypeByMetadataName(MapperInterfaceMetadataName);
-        if (mapperInterface is null)
+        var updaterInterface = compilation.GetTypeByMetadataName(UpdaterInterfaceMetadataName);
+        if (mapperInterface is null && updaterInterface is null)
         {
             return;
         }
 
         var uniqueCandidates = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
-        var registrations = new List<MapperRegistration>();
+        var registrations = new List<MappingRegistration>();
 
         foreach (var mapper in candidates)
         {
@@ -74,11 +76,10 @@ public sealed class MotteObjectMappingRegistrationGenerator : IIncrementalGenera
                 continue;
             }
 
-            var mappingInterfaces = mapper.AllInterfaces
-                .Where(type => SymbolEqualityComparer.Default.Equals(type.OriginalDefinition, mapperInterface))
-                .ToArray();
+            var mappingInterfaces = FindImplementations(mapper, mapperInterface);
+            var updaterInterfaces = FindImplementations(mapper, updaterInterface);
 
-            if (mappingInterfaces.Length == 0)
+            if (mappingInterfaces.Length == 0 && updaterInterfaces.Length == 0)
             {
                 continue;
             }
@@ -94,18 +95,31 @@ public sealed class MotteObjectMappingRegistrationGenerator : IIncrementalGenera
 
             foreach (var mappingInterface in mappingInterfaces)
             {
-                registrations.Add(new MapperRegistration(
+                registrations.Add(new MappingRegistration(
                     mapper,
                     mappingInterface.TypeArguments[0],
-                    mappingInterface.TypeArguments[1]));
+                    mappingInterface.TypeArguments[1],
+                    IsUpdater: false));
+            }
+
+            foreach (var updaterInterfaceInstance in updaterInterfaces)
+            {
+                registrations.Add(new MappingRegistration(
+                    mapper,
+                    updaterInterfaceInstance.TypeArguments[0],
+                    updaterInterfaceInstance.TypeArguments[1],
+                    IsUpdater: true));
             }
         }
 
         var duplicateFound = false;
         foreach (var group in registrations.GroupBy(
-                     static registration => (registration.SourceType, registration.DestinationType),
+                     static registration => (
+                         registration.SourceType,
+                         registration.DestinationType,
+                         registration.IsUpdater),
                      MappingPairComparer.Instance)
-                 .Where(static group => group.Count() > 1))
+                     .Where(static group => group.Count() > 1))
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             duplicateFound = true;
@@ -141,7 +155,7 @@ public sealed class MotteObjectMappingRegistrationGenerator : IIncrementalGenera
             .Append(identifier)
             .AppendLine("ObjectMappingRegistrationExtensions")
             .AppendLine("{")
-            .AppendLine("    /// <summary>Registers all object mappers found in this compilation.</summary>")
+            .AppendLine("    /// <summary>Registers all object mappers and updaters found in this compilation.</summary>")
             .Append("    public static global::Microsoft.Extensions.DependencyInjection.IServiceCollection Add")
             .Append(identifier)
             .AppendLine("ObjectMappers(")
@@ -160,7 +174,7 @@ public sealed class MotteObjectMappingRegistrationGenerator : IIncrementalGenera
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             source.Append("        global::Motte.ObjectMapping.DependencyInjection.MotteObjectMappingServiceCollectionExtensions")
-                .Append(".AddMotteObjectMapper<")
+                .Append(registration.IsUpdater ? ".AddMotteObjectUpdater<" : ".AddMotteObjectMapper<")
                 .Append(registration.SourceType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))
                 .Append(", ")
                 .Append(registration.DestinationType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))
@@ -173,6 +187,20 @@ public sealed class MotteObjectMappingRegistrationGenerator : IIncrementalGenera
             .AppendLine("    }")
             .AppendLine("}");
         context.AddSource(GeneratedSourceHintName, SourceText.From(source.ToString(), Encoding.UTF8));
+    }
+
+    private static INamedTypeSymbol[] FindImplementations(
+        INamedTypeSymbol mapper,
+        INamedTypeSymbol? contract)
+    {
+        if (contract is null)
+        {
+            return [];
+        }
+
+        return mapper.AllInterfaces
+            .Where(type => SymbolEqualityComparer.Default.Equals(type.OriginalDefinition, contract))
+            .ToArray();
     }
 
     private static bool IsAutoRegistrable(INamedTypeSymbol mapper)
@@ -214,10 +242,11 @@ public sealed class MotteObjectMappingRegistrationGenerator : IIncrementalGenera
     private static Location? GetSourceLocation(INamedTypeSymbol type)
         => type.Locations.FirstOrDefault(static location => location.IsInSource);
 
-    private sealed class MapperRegistration(
+    private sealed class MappingRegistration(
         INamedTypeSymbol mapperType,
         ITypeSymbol sourceType,
-        ITypeSymbol destinationType)
+        ITypeSymbol destinationType,
+        bool IsUpdater)
     {
         public INamedTypeSymbol MapperType { get; } = mapperType;
 
@@ -225,26 +254,31 @@ public sealed class MotteObjectMappingRegistrationGenerator : IIncrementalGenera
 
         public ITypeSymbol DestinationType { get; } = destinationType;
 
+        public bool IsUpdater { get; } = IsUpdater;
+
         public string MappingKey => string.Concat(
+            IsUpdater ? "U:" : "M:",
             SourceType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
             "->",
             DestinationType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat));
     }
 
     // Compare symbols rather than display strings to preserve semantic type identity.
-    private sealed class MappingPairComparer : IEqualityComparer<(ITypeSymbol SourceType, ITypeSymbol DestinationType)>
+    private sealed class MappingPairComparer : IEqualityComparer<(ITypeSymbol SourceType, ITypeSymbol DestinationType, bool IsUpdater)>
     {
         public static MappingPairComparer Instance { get; } = new();
 
         public bool Equals(
-            (ITypeSymbol SourceType, ITypeSymbol DestinationType) x,
-            (ITypeSymbol SourceType, ITypeSymbol DestinationType) y)
-            => SymbolEqualityComparer.Default.Equals(x.SourceType, y.SourceType)
+            (ITypeSymbol SourceType, ITypeSymbol DestinationType, bool IsUpdater) x,
+            (ITypeSymbol SourceType, ITypeSymbol DestinationType, bool IsUpdater) y)
+            => x.IsUpdater == y.IsUpdater
+                && SymbolEqualityComparer.Default.Equals(x.SourceType, y.SourceType)
                 && SymbolEqualityComparer.Default.Equals(x.DestinationType, y.DestinationType);
 
-        public int GetHashCode((ITypeSymbol SourceType, ITypeSymbol DestinationType) pair)
+        public int GetHashCode((ITypeSymbol SourceType, ITypeSymbol DestinationType, bool IsUpdater) pair)
             => unchecked(
                 (SymbolEqualityComparer.Default.GetHashCode(pair.SourceType) * 397)
-                ^ SymbolEqualityComparer.Default.GetHashCode(pair.DestinationType));
+                ^ SymbolEqualityComparer.Default.GetHashCode(pair.DestinationType)
+                ^ (pair.IsUpdater ? 17 : 0));
     }
 }

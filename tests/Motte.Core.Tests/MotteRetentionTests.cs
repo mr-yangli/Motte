@@ -1,12 +1,9 @@
-using System.Globalization;
 using System.Linq.Expressions;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using QuickSql;
 using QuickSql.Schema;
 using Motte.AuditLogging;
-using Motte.Authorization;
-using Motte.Identity;
 using Motte.Idempotency.QuickSql;
 using Motte.Modularity;
 using Motte.MultiTenancy;
@@ -35,7 +32,6 @@ public sealed class MotteRetentionTests : IDisposable
 
     readonly string _database = Path.Combine(Path.GetTempPath(), $"motte-retention-{Guid.NewGuid():N}.db");
     readonly TestTimeProvider _clock = new(new DateTimeOffset(2026, 12, 5, 12, 0, 0, TimeSpan.Zero));
-    long _nextId = 100;
 
     public void Dispose()
     {
@@ -82,32 +78,6 @@ public sealed class MotteRetentionTests : IDisposable
     }
 
     [Fact]
-    public async Task Pass_RemovesDeadRefreshTokensOfEveryTenantOnlyAfterTheGracePeriod()
-    {
-        using var provider = Build();
-        var now = _clock.GetUtcNow().UtcDateTime;
-        await InsertAsync(
-            provider,
-            TenantOne,
-            Token(TenantOne.Id, "t1-long-dead", now.AddDays(-30)),
-            Token(TenantOne.Id, "t1-recently-dead", now.AddDays(-2)));
-        await InsertAsync(
-            provider,
-            TenantTwo,
-            Token(TenantTwo.Id, "t2-revoked-long-ago", now.AddDays(-20), revokedAt: now.AddDays(-20)),
-            Token(TenantTwo.Id, "t2-revoked-recently", now.AddDays(-20), revokedAt: now.AddDays(-1)));
-        await InsertAsync(provider, null, Token(null, "host-live", now.AddDays(5)));
-
-        // Expired long ago and revoked long ago are both gone, in both tenants. A token that died a moment
-        // ago, or that was revoked a moment ago however long it had been expired, is still the evidence of
-        // what happened to it.
-        Assert.Equal(2, await RunAsync(provider));
-        Assert.Equal(
-            ["host-live", "t1-recently-dead", "t2-revoked-recently"],
-            await ReadAsync<MotteRefreshToken, string>(provider, null, static token => token.TokenHash));
-    }
-
-    [Fact]
     public async Task AuditLogs_AreKeptUntilARetentionIsSet_ThenGoTogetherWithTheirChildRows()
     {
         var now = _clock.GetUtcNow().UtcDateTime;
@@ -140,22 +110,17 @@ public sealed class MotteRetentionTests : IDisposable
     }
 
     [Fact]
-    public async Task ANullGracePeriod_StopsThatKindOfCleanupAlone()
+    public async Task ANullGracePeriod_StopsIdempotencyCleanupAlone()
     {
-        // One operator's garbage is another's forensic trail. Each kind has its own switch, and turning one
-        // off must not silence the others that share the schedule.
         using var provider = Build(after: services => services.PostConfigure<MotteRetentionOptions>(options =>
         {
             options.IdempotencyGracePeriod = null;
-            options.RefreshTokenGracePeriod = TimeSpan.FromDays(14);
         }));
         var now = _clock.GetUtcNow().UtcDateTime;
         await InsertAsync(provider, null, Record("kept", now.AddMinutes(-1)));
-        await InsertAsync(provider, TenantOne, Token(TenantOne.Id, "dropped", now.AddDays(-30)));
 
-        Assert.Equal(1, await RunAsync(provider));
+        Assert.Equal(0, await RunAsync(provider));
         Assert.Equal(["kept"], await ReadAsync<MotteIdempotencyRecord, string>(provider, null, static record => record.Id));
-        Assert.Equal([], await ReadAsync<MotteRefreshToken, string>(provider, null, static token => token.TokenHash));
     }
 
     [Fact]
@@ -264,18 +229,17 @@ public sealed class MotteRetentionTests : IDisposable
 
         var now = _clock.GetUtcNow().UtcDateTime;
         await InsertAsync(provider, null, Record("host-expired", now.AddMinutes(-1)));
-        await InsertAsync(provider, TenantOne, Token(TenantOne.Id, "shared-dead", now.AddDays(-30)));
+        await InsertAsync(provider, TenantOne, Record("shared-expired", now.AddMinutes(-1)));
         await InsertAsync(
             provider,
             TenantThree,
-            Token(TenantThree.Id, "own-dead", now.AddDays(-30)),
-            Token(TenantThree.Id, "own-live", now.AddDays(5)));
+            Record("own-expired", now.AddMinutes(-1)));
 
         // One pass, two databases: the shared one first, then the tenant's own.
         Assert.Equal(3, await RunAsync(provider));
         Assert.Equal([], await ReadAsync<MotteIdempotencyRecord, string>(provider, null, static record => record.Id));
-        Assert.Equal([], await ReadAsync<MotteRefreshToken, string>(provider, TenantOne, static token => token.TokenHash));
-        Assert.Equal(["own-live"], await ReadAsync<MotteRefreshToken, string>(provider, TenantThree, static token => token.TokenHash));
+        Assert.Equal([], await ReadAsync<MotteIdempotencyRecord, string>(provider, TenantOne, static record => record.Id));
+        Assert.Equal([], await ReadAsync<MotteIdempotencyRecord, string>(provider, TenantThree, static record => record.Id));
     }
 
     static async Task SeedAuditAsync(ServiceProvider provider, IReadOnlyList<MotteAuditLogRecord> roots)
@@ -309,22 +273,6 @@ public sealed class MotteRetentionTests : IDisposable
             ExpiresAt = expiresAt,
             ResponseHeaders = "{}",
             CreatedAt = expiresAt.AddHours(-1),
-        };
-
-    MotteRefreshToken Token(long? tenantId, string hash, DateTime expiresAt, DateTime? revokedAt = null)
-        => new()
-        {
-            Id = Interlocked.Increment(ref _nextId),
-            TenantId = tenantId,
-            OwnerKey = tenantId is { } id ? "t:" + id.ToString(CultureInfo.InvariantCulture) : "host",
-            UserId = 1,
-            TokenHash = hash,
-            FamilyId = "family-" + hash,
-            SecurityStamp = "stamp",
-            IssuedAt = expiresAt.AddDays(-30),
-            ExpiresAt = expiresAt,
-            RevokedAt = revokedAt,
-            ConcurrencyStamp = "concurrency",
         };
 
     static async Task<MotteRetentionPermit?> AcquireAsync(ServiceProvider provider, TimeSpan duration)
@@ -430,8 +378,6 @@ public sealed class MotteRetentionTests : IDisposable
     }
 
     [DependsOn(
-        typeof(MotteIdentityModule),
-        typeof(MotteAuthorizationModule),
         typeof(MotteMultiTenancyModule),
         typeof(MotteIdempotencyQuickSqlModule),
         typeof(MotteAuditLoggingModule))]

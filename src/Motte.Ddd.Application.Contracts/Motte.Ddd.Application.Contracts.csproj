@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Motte.Ddd.Application.Contracts</PackageId>
+    <Description>Application-layer contracts for Motte: DTO base types, paging inputs and results, and CRUD service interfaces.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Motte.Core\Motte.Core.csproj" />
+    <ProjectReference Include="..\Motte.Data\Motte.Data.csproj" />
+  </ItemGroup>
+</Project>

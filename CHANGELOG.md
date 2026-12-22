@@ -2,6 +2,29 @@
 
 版本号只在 `Directory.Build.props` 的 `<Version>` 上定义，本文件顶部小节必须与它一致；`MotteReleaseConsistencyTests` 在三处任一漂移时直接判红（props 版本、本节标题、`PackageReleaseNotes` 里写的版本）。
 
+## 1.4.0
+
+- **补齐 3 个 DDD 类库（35 颗包）**：新增 `Motte.Ddd.Domain.Shared`、`Motte.Ddd.Application.Contracts`、`Motte.Ddd.Application`，迁移 Wingsoft/ABP 对应类库并按 Motte 约定适配。
+- **`Motte.Ddd.Domain.Shared`**：分布式实体事件 ETO（`EntityCreatedEto<T>`/`EntityUpdatedEto<T>`/`EntityDeletedEto<T>` 实现 `IMotteIntegrationEvent` 并支持 `ITenantEntity` 租户提取）、`EntityEto`/`EntityEto<TKey>`/`IEntityEto<TKey>`、`NamedTypeSelector` 与自动事件选择器、`MotteDistributedEntityEventOptions`、`EtoMappingDictionary`、`IEntityToEtoMapper`。`Motte.Ddd.Domain` 现在依赖本包并组合其模块。
+- **`Motte.Ddd.Application.Contracts`**：实体 DTO 与审计 DTO 基类（字段对齐 `Motte.Data` 的 `CreationTime`/`CreatorId`/`ModificationTime`/`ModifierId`/`IsDeleted`/`DeletedAt`）、`ListResultDto`/`PagedResultDto`/`PagedAndFooterResultDto`、分页/排序/关键字输入（默认每页 10、上限 1000，超限由 DataAnnotations 报错）、`IApplicationService` 及 `ICreate/Update/Delete/ReadOnly/CrudAppService` 契约。端点生成器同时识别此处的 `IApplicationService` 标记，应用契约无需直接引用 HTTP 层。
+- **`Motte.Ddd.Application`**：`ApplicationService`（构造注入 `IServiceProvider`，提供当前租户/用户、UoW、ID 生成、日志、映射帮助方法与基于 `IMottePermissionChecker` 的 `CheckPolicyAsync`）、`AbstractKeyReadOnlyAppService`、`AbstractKeyCrudAppService`、`CrudAppService`、`ReadOnlyAppService` 泛型基类及 QuickSql `PageBy` 扩展。键控仓储与基类使用的无键仓储契约不一致时通过内部适配器桥接，自定义 `IRepository<TEntity,TKey>` 不必同时实现无键接口；`PageBy` 拒绝非法页号并防止页偏移溢出。CRUD 的创建/更新默认通过显式映射契约完成，创建时按需由 `IMotteIdGenerator` 分配 long 主键。ABP 独有的 Localization/Features/GlobalFeatures/Dynamic LINQ 排序守卫未迁移：Motte 无对应模块，且 QuickSql 的字符串排序由查询引擎按列校验。
+- **对象映射更新契约**：`Motte.ObjectMapping` 新增 `IMotteObjectUpdater<TSource, TDestination>` 与 `AddMotteObjectUpdater<TSource, TDestination, TUpdater>`；Mapperly 注册生成器同时发现 `IMotteObjectMapper<,>` 与 `IMotteObjectUpdater<,>`，支持 `partial void Map(TSource, TDestination)` 就地更新。映射/更新契约去掉 `notnull` 泛型约束，避免应用层未约束泛型参数无法调用。
+- **测试**：新增 `MotteDddApplicationTests`（分布式 ETO JSON/租户、审计 DTO 与分页校验、真实 SQLite 上的 CRUD 分页更新删除、策略拒绝、键控仓储适配与分页边界），补充对象映射更新器与端点生成器新标记用例。
+
+## 1.3.0
+
+- **新增 `Motte.Ddd.Domain`（32 颗包）**：迁移 ABP/Wingsoft 的实体与聚合根基类到 Motte 命名空间（`Motte.Domain.Entities` / `Motte.Domain.Values`）：`Entity`/`Entity<TKey>`、`IAggregateRoot`、`BasicAggregateRoot`、`AggregateRoot`（含 `ConcurrencyStamp` 与 `IHasConcurrencyStamp`）、Creation/Audited/Full 审计基类（字段适配 `Motte.Data` 的 `CreationTime`/`CreatorId`/`ModificationTime`/`ModifierId`/`IsDeleted`/`DeletedAt`）、`ValueObject`、`EntityHelper`、`DomainEventRecord`/`EventOrderGenerator`/`IGeneratesDomainEvents`、`DisableIdGenerationAttribute`。`Entity<TKey>.Id` 按 QuickSql 12 的约定声明为应用给号（`[QuickColumn(IsIdentity = No)]`），因此依赖 `QuickSql.Abstractions`。
+- **聚合事件接入持久层**：`MotteDbContext.SaveChangesAsync` 在保存成功后读取 `IGeneratesDomainEvents` 的本地/分布式事件，按 `EventOrder` 交给 `IMotteEventBus`（UoW 提交前事务内）或 `IMotteIntegrationEventBus`（有 Outbox 时同事务落 Outbox），随后清空实体事件缓冲；未注册事件总线且有事件时明确抛错，而不是静默丢弃。新增事件总线非泛型发布重载以承接聚合收集的事件。
+- **并发戳与工作单元**：修改受跟踪的 `IHasConcurrencyStamp` 聚合根时在保存前轮换 `ConcurrencyStamp`（审计差分捕获之后，故并发戳自身不进入变更审计），QuickSql 以快照值作 `WHERE`、新值写入 `SET`，冲突抛 `DbUpdateConcurrencyException`。UoW 的 pre-commit 回调改为按批执行并在每批后保存；`LocalEventBus` 在排空后允许再次挂载 pre-commit 回调，使 pre-commit 处理器触发的新聚合事件仍在提交前送达。
+- **Spark 消费迁移**：身份与权限模块实体改为继承 `Motte.Ddd.Domain` 基类；`SparkUser` 通过 `AddLocalEvent` 产生 `SparkUserRegisteredEvent`，保存时由框架调度，`SparkUserAppService` 不再手工发布该事件。
+
+## 1.2.0
+
+- **身份移出框架**：删除 `Motte.Identity` 整颗包（31 颗）。用户/角色/权限授予/刷新令牌/口令散列与策略/租户成员校验/身份表结构/刷新令牌保留清理全部迁到应用层（Spark），需要一个开箱即用身份库的宿主请自行承接或参考 Spark 的实现。
+- **JWT 解耦**：`Motte.Authentication.Jwt` 不再依赖 Identity，也不再生成本身登录/刷新/登出端点及 DTO；签发输入改为身份中立的 `MotteAccessTokenSubject`（`UserId`/`UserName`/`SecurityStamp`/`TenantId`/`RoleNames`），`IMotteAccessTokenIssuer.Issue(MotteAccessTokenSubject)` 负责签发与 Bearer 校验。登录端点由应用模块以自己的契约生成。
+- **权限授予写契约上移**：`IMottePermissionGrantManager` 从 Identity 迁到 `Motte.Authorization.Abstractions`（命名空间 `Motte.Authorization`），供应用模块继续提供授予读写；新增 `CountAsync` 便于统计。
+- **测试适应**：框架测试改用本地测试实体与服务覆盖审计、端点工作单元、代理、仓储、保留清理等通用行为；登录链路与身份规则测试迁到 Spark。保留清理仍支持应用自定义 `IMotteRetentionParticipant`，`MotteRetentionOptions.RefreshTokenGracePeriod` 保留供身份实现使用。
+
 ## 1.1.3
 
 **尚未上架**（本节先落地代码变更，nuget.org 的推送与 1.0.0 那二十七颗的替换另走一遍发布口径，见 docs/architecture.md §4.2）。这一版是 1.0.0 之后第一轮全量代码审查的落地集，按模块分组；带 **升级影响** 的条目请逐条读。

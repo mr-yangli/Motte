@@ -1,5 +1,3 @@
-using Motte.Identity;
-
 namespace Motte.Authentication.Jwt;
 
 /// <summary>Creates and validates the framework's access tokens.</summary>
@@ -10,8 +8,8 @@ namespace Motte.Authentication.Jwt;
 /// </remarks>
 public interface IMotteAccessTokenIssuer
 {
-    /// <summary>Signs an access token for an account.</summary>
-    MotteAccessToken Issue(MotteUser user, IReadOnlyList<string> roleNames);
+    /// <summary>Signs an access token for an identity-neutral subject.</summary>
+    MotteAccessToken Issue(MotteAccessTokenSubject subject);
 
     /// <summary>
     /// Validates a token against the configured issuer, audience, keys, and lifetime, and returns the

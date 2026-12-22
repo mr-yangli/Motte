@@ -36,6 +36,7 @@ namespace Motte.QuickSql;
 /// </remarks>
 [DependsOn(
     typeof(MotteDataModule),
+    typeof(Motte.Domain.MotteDddDomainModule),
     typeof(MotteMultiTenancyAbstractionsModule),
     typeof(MotteSecurityModule),
     typeof(MotteUowModule))]

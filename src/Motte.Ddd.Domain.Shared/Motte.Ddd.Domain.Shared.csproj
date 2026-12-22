@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Motte.Ddd.Domain.Shared</PackageId>
+    <Description>Shared DDD domain contracts for Motte: distributed entity events, options, and entity transfer objects.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Motte.Core\Motte.Core.csproj" />
+    <ProjectReference Include="..\Motte.Data\Motte.Data.csproj" />
+    <ProjectReference Include="..\Motte.EventBus.Abstractions\Motte.EventBus.Abstractions.csproj" />
+    <ProjectReference Include="..\Motte.MultiTenancy.Abstractions\Motte.MultiTenancy.Abstractions.csproj" />
+  </ItemGroup>
+</Project>

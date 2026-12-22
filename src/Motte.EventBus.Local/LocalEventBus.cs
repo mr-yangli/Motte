@@ -50,6 +50,10 @@ public sealed class LocalEventBus(
     }
 
     /// <inheritdoc />
+    public ValueTask PublishAsync(IMotteDomainEvent eventData, CancellationToken cancellationToken = default)
+        => PublishAsync<IMotteDomainEvent>(eventData, cancellationToken);
+
+    /// <inheritdoc />
     public ValueTask PublishAfterCommitAsync<TEvent>(TEvent eventData, CancellationToken cancellationToken = default)
         where TEvent : IMotteDomainEvent
     {
@@ -57,6 +61,10 @@ public sealed class LocalEventBus(
         _afterCommit.Enqueue(eventData);
         return DispatchAsync(beforeCommitPhase: false, cancellationToken);
     }
+
+    /// <inheritdoc />
+    public ValueTask PublishAfterCommitAsync(IMotteDomainEvent eventData, CancellationToken cancellationToken = default)
+        => PublishAfterCommitAsync<IMotteDomainEvent>(eventData, cancellationToken);
 
     /// <summary>
     /// Attaches the queue to the unit of work, or drains it inline when the caller has none.
@@ -78,7 +86,7 @@ public sealed class LocalEventBus(
             }
 
             _scheduledBeforeCommit = true;
-            unitOfWork.AddPreCommit(token => DrainAsync(_beforeCommit, token));
+            unitOfWork.AddPreCommit(DrainBeforeCommitAsync);
             return ValueTask.CompletedTask;
         }
 
@@ -90,6 +98,21 @@ public sealed class LocalEventBus(
         _scheduledAfterCommit = true;
         unitOfWork.AddPostCommit(token => DrainAsync(_afterCommit, token, continueOnFailure: true));
         return ValueTask.CompletedTask;
+    }
+
+    async ValueTask DrainBeforeCommitAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await DrainAsync(_beforeCommit, cancellationToken);
+        }
+        finally
+        {
+            // A save that runs after this drain (the unit of work's post-callback save, or another
+            // participant's late change) can raise aggregate events again; letting the next publish
+            // schedule a fresh callback keeps those events from sitting in an already-drained queue.
+            _scheduledBeforeCommit = false;
+        }
     }
 
     /// <param name="queue">The pending events, drained breadth-first.</param>

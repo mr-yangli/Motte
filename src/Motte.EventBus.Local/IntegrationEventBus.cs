@@ -26,11 +26,22 @@ public sealed class IntegrationEventBus(
     readonly Dictionary<Type, IReadOnlyList<IMotteIntegrationEventHandler>> _handlers = [];
 
     /// <inheritdoc />
-    public async ValueTask PublishAsync<TEvent>(TEvent eventData, CancellationToken cancellationToken = default)
+    public ValueTask PublishAsync<TEvent>(TEvent eventData, CancellationToken cancellationToken = default)
         where TEvent : IMotteIntegrationEvent
     {
         ArgumentNullException.ThrowIfNull(eventData);
+        return PublishCoreAsync(eventData, cancellationToken);
+    }
 
+    /// <inheritdoc />
+    public ValueTask PublishAsync(IMotteIntegrationEvent eventData, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(eventData);
+        return PublishCoreAsync(eventData, cancellationToken);
+    }
+
+    async ValueTask PublishCoreAsync(IMotteIntegrationEvent eventData, CancellationToken cancellationToken)
+    {
         var eventType = eventData.GetType();
         var now = (timeProvider ?? TimeProvider.System).GetUtcNow().UtcDateTime;
         var envelope = new MotteEventEnvelope

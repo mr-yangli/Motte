@@ -13,6 +13,7 @@ namespace Motte.Generators.HttpApi;
 public sealed class MotteApplicationEndpointGenerator : IIncrementalGenerator
 {
     private const string ApplicationServiceMetadataName = "Motte.AspNetCore.HttpApi.IApplicationService";
+    private const string DddApplicationServiceMetadataName = "Motte.Application.Services.IApplicationService";
     private const string RouteAttributeMetadataName = "Motte.AspNetCore.HttpApi.MotteRouteAttribute";
     private const string ApiOperationMetadataName = "Motte.AspNetCore.HttpApi.MotteApiOperationAttribute";
     private const string RateLimitMetadataName = "Motte.AspNetCore.HttpApi.MotteRateLimitAttribute";
@@ -94,14 +95,23 @@ public sealed class MotteApplicationEndpointGenerator : IIncrementalGenerator
                 Generate(productionContext, input.Right, input.Left));
     }
 
+    private static bool ImplementsApplicationService(
+        INamedTypeSymbol serviceType,
+        INamedTypeSymbol? httpMarker,
+        INamedTypeSymbol? dddMarker)
+        => serviceType.AllInterfaces.Any(contract =>
+            (httpMarker is not null && SymbolEqualityComparer.Default.Equals(contract, httpMarker))
+            || (dddMarker is not null && SymbolEqualityComparer.Default.Equals(contract, dddMarker)));
+
     private static void Generate(
         SourceProductionContext context,
         Compilation compilation,
         ImmutableArray<INamedTypeSymbol> candidates)
     {
         var applicationService = compilation.GetTypeByMetadataName(ApplicationServiceMetadataName);
+        var dddApplicationService = compilation.GetTypeByMetadataName(DddApplicationServiceMetadataName);
         var routeAttribute = compilation.GetTypeByMetadataName(RouteAttributeMetadataName);
-        if (applicationService is null || routeAttribute is null)
+        if ((applicationService is null && dddApplicationService is null) || routeAttribute is null)
         {
             return;
         }
@@ -116,7 +126,7 @@ public sealed class MotteApplicationEndpointGenerator : IIncrementalGenerator
         var inheritedContracts = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
         foreach (var candidate in candidates)
         {
-            if (!candidate.AllInterfaces.Any(type => SymbolEqualityComparer.Default.Equals(type, applicationService)))
+            if (!ImplementsApplicationService(candidate, applicationService, dddApplicationService))
             {
                 continue;
             }
@@ -138,8 +148,10 @@ public sealed class MotteApplicationEndpointGenerator : IIncrementalGenerator
             }
 
             var serviceMethods = GetServiceMethods(serviceType).ToArray();
-            var isApplicationService = serviceType.AllInterfaces.Any(
-                type => SymbolEqualityComparer.Default.Equals(type, applicationService));
+            var isApplicationService = ImplementsApplicationService(
+                serviceType,
+                applicationService,
+                dddApplicationService);
             if (!isApplicationService)
             {
                 if (inheritedContracts.Contains(serviceType))

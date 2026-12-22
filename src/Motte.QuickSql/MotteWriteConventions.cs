@@ -1,5 +1,6 @@
 using QuickSql.Tracking;
 using Motte.Data;
+using Motte.Domain.Entities;
 using Motte.MultiTenancy;
 using Motte.Security;
 
@@ -18,6 +19,7 @@ internal sealed class MotteWriteConventions(
     public const string CreatorIdMember = nameof(ICreationAudited.CreatorId);
     public const string ModificationTimeMember = nameof(IModificationAudited.ModificationTime);
     public const string ModifierIdMember = nameof(IModificationAudited.ModifierId);
+    public const string ConcurrencyStampMember = nameof(IHasConcurrencyStamp.ConcurrencyStamp);
 
     public MotteQuickSqlOptions Options { get; } = options;
 
@@ -98,6 +100,25 @@ internal sealed class MotteWriteConventions(
 
         entry.Property(ModificationTimeMember).IsModified = true;
         entry.Property(ModifierIdMember).IsModified = true;
+    }
+
+    /// <summary>
+    /// Rotates the optimistic concurrency stamp of a tracked aggregate root on update, and forces the
+    /// column into the update statement so QuickSql compares the snapshot value in <c>WHERE</c> and writes
+    /// the new one.
+    /// </summary>
+    public void RotateConcurrencyStamp(object entity, EntityEntry? entry = null)
+    {
+        if (entity is not IHasConcurrencyStamp { ConcurrencyStamp.Length: > 0 } stamped)
+        {
+            return;
+        }
+
+        stamped.ConcurrencyStamp = Guid.NewGuid().ToString("N");
+        if (entry is not null)
+        {
+            entry.Property(ConcurrencyStampMember).IsModified = true;
+        }
     }
 
     public void GuardTenant(object entity, bool isInsert)

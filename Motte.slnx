@@ -15,6 +15,10 @@
     <Project Path="src/Motte.BlobStoring/Motte.BlobStoring.csproj" />
     <Project Path="src/Motte.BlobStoring.QuickSql/Motte.BlobStoring.QuickSql.csproj" />
     <Project Path="src/Motte.Data/Motte.Data.csproj" />
+    <Project Path="src/Motte.Ddd.Domain/Motte.Ddd.Domain.csproj" />
+    <Project Path="src/Motte.Ddd.Domain.Shared/Motte.Ddd.Domain.Shared.csproj" />
+    <Project Path="src/Motte.Ddd.Application.Contracts/Motte.Ddd.Application.Contracts.csproj" />
+    <Project Path="src/Motte.Ddd.Application/Motte.Ddd.Application.csproj" />
     <Project Path="src/Motte.Uow/Motte.Uow.csproj" />
     <Project Path="src/Motte.Security/Motte.Security.csproj" />
     <Project Path="src/Motte.Validation/Motte.Validation.csproj" />
@@ -32,7 +36,6 @@
     <Project Path="src/Motte.MultiTenancy/Motte.MultiTenancy.csproj" />
     <Project Path="src/Motte.Authorization.Abstractions/Motte.Authorization.Abstractions.csproj" />
     <Project Path="src/Motte.Authorization/Motte.Authorization.csproj" />
-    <Project Path="src/Motte.Identity/Motte.Identity.csproj" />
     <Project Path="src/Motte.Authentication.Jwt/Motte.Authentication.Jwt.csproj" />
     <Project Path="src/Motte.AspNetCore/Motte.AspNetCore.csproj" />
     <Project Path="src/Motte.AspNetCore.AuditLogging/Motte.AspNetCore.AuditLogging.csproj" />

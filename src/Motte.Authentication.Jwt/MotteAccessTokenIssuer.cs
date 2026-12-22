@@ -3,7 +3,6 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using System.Security.Claims;
-using Motte.Identity;
 using Motte.MultiTenancy;
 using Motte.Security;
 
@@ -34,33 +33,33 @@ public sealed class MotteAccessTokenIssuer : IMotteAccessTokenIssuer
     }
 
     /// <summary>Mints an access token carrying subject, tenant, and roles.</summary>
-    public MotteAccessToken Issue(MotteUser user, IReadOnlyList<string> roleNames)
+    public MotteAccessToken Issue(MotteAccessTokenSubject subject)
     {
-        ArgumentNullException.ThrowIfNull(user);
-        ArgumentNullException.ThrowIfNull(roleNames);
-        if (user.Id <= 0 || string.IsNullOrWhiteSpace(user.SecurityStamp))
+        ArgumentNullException.ThrowIfNull(subject);
+        ArgumentNullException.ThrowIfNull(subject.RoleNames);
+        if (subject.UserId <= 0 || string.IsNullOrWhiteSpace(subject.SecurityStamp))
         {
-            throw new ArgumentException("An account needs an identifier and a security stamp before issuing a token.", nameof(user));
+            throw new ArgumentException("An account needs an identifier and a security stamp before issuing a token.", nameof(subject));
         }
 
         var key = RequireSigningKey();
         var issuedAt = _clock.GetUtcNow();
         var expiresAt = issuedAt.UtcDateTime.Add(_settings.AccessTokenLifetime);
         var identity = new ClaimsIdentity(MotteSecurityConstants.AuthenticationType, NameClaimType, RoleClaimType);
-        identity.AddClaim(new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString(CultureInfo.InvariantCulture)));
-        identity.AddClaim(new Claim(NameClaimType, user.UserName));
-        foreach (var role in roleNames)
+        identity.AddClaim(new Claim(JwtRegisteredClaimNames.Sub, subject.UserId.ToString(CultureInfo.InvariantCulture)));
+        identity.AddClaim(new Claim(NameClaimType, subject.UserName));
+        foreach (var role in subject.RoleNames)
         {
             identity.AddClaim(new Claim(RoleClaimType, role));
         }
 
-        if (user.TenantId is { } tenantId)
+        if (subject.TenantId is { } tenantId)
         {
             identity.AddClaim(new Claim(MotteTenantClaimTypes.TenantId, tenantId.ToString(CultureInfo.InvariantCulture)));
         }
 
         // The stamp travels with the token so a refresh can detect that credentials or membership moved.
-        identity.AddClaim(new Claim(MotteJwtOptions.SecurityStampClaim, user.SecurityStamp));
+        identity.AddClaim(new Claim(MotteJwtOptions.SecurityStampClaim, subject.SecurityStamp));
 
         var descriptor = new SecurityTokenDescriptor
         {

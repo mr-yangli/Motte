@@ -17,6 +17,10 @@
     <ProjectReference Include="..\..\src\Motte.Generators\Motte.Generators.csproj" OutputItemType="Analyzer" />
     <ProjectReference Include="..\..\src\Motte.DynamicProxy.Generators\Motte.DynamicProxy.Generators.csproj" OutputItemType="Analyzer" />
     <ProjectReference Include="..\..\src\Motte.Core\Motte.Core.csproj" />
+    <ProjectReference Include="..\..\src\Motte.Ddd.Domain\Motte.Ddd.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Motte.Ddd.Domain.Shared\Motte.Ddd.Domain.Shared.csproj" />
+    <ProjectReference Include="..\..\src\Motte.Ddd.Application.Contracts\Motte.Ddd.Application.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Motte.Ddd.Application\Motte.Ddd.Application.csproj" />
     <ProjectReference Include="..\..\src\Motte.Validation\Motte.Validation.csproj" />
     <ProjectReference Include="..\..\src\Motte.ObjectMapping\Motte.ObjectMapping.csproj" />
     <ProjectReference Include="..\..\src\Motte.ObjectMapping.Mapperly\Motte.ObjectMapping.Mapperly.csproj" />
@@ -43,7 +47,6 @@
     <ProjectReference Include="..\..\src\Motte.QuickSql\Motte.QuickSql.csproj" />
     <ProjectReference Include="..\..\src\Motte.Authorization.Abstractions\Motte.Authorization.Abstractions.csproj" />
     <ProjectReference Include="..\..\src\Motte.Authorization\Motte.Authorization.csproj" />
-    <ProjectReference Include="..\..\src\Motte.Identity\Motte.Identity.csproj" />
     <ProjectReference Include="..\..\src\Motte.Authentication.Jwt\Motte.Authentication.Jwt.csproj" />
     <ProjectReference Include="..\..\src\Motte.DynamicProxy\Motte.DynamicProxy.csproj" />
     <ProjectReference Include="..\..\src\Motte.BlobStoring\Motte.BlobStoring.csproj" />

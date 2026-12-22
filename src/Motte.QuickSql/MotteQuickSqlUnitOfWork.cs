@@ -68,12 +68,14 @@ internal sealed class MotteQuickSqlUnitOfWork(
             cancellationToken.ThrowIfCancellationRequested();
             await SaveChangesAsync(cancellationToken);
 
-            // Pre-commit work can write, so participants save a second time inside the same transaction.
-            // Participants that must run once (an idempotency completion, a lease release) guard themselves:
-            // skipping the second pass altogether would drop whatever the pre-commit callbacks produced.
-            if (_preCommit.Count > 0)
+            // Pre-commit callbacks can write, and a write can produce another callback (a late aggregate
+            // event, for example). Each callback runs once; a save follows every batch so work produced
+            // there commits inside the same transaction.
+            while (_preCommit.Count > 0)
             {
-                foreach (var callback in _preCommit)
+                var callbacks = _preCommit.ToArray();
+                _preCommit.Clear();
+                foreach (var callback in callbacks)
                 {
                     await callback(cancellationToken);
                 }

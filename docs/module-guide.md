@@ -36,10 +36,10 @@ public sealed class OrdersModule : MotteModule;
 
 实体侧的硬约定：
 
-- 主键 `long` 时声明 `IEntity<long>`，并写 `[Key] [QuickColumn(IsIdentity = TriState.No)]`——id 由雪花在写之前分配，不是库自增。
+- 主键 `long` 时声明 `IEntity<long>`，并写 `[Key] [QuickColumn(IsIdentity = TriState.No)]`——id 由雪花在写之前分配，不是库自增。也可以直接继承 `Motte.Ddd.Domain` 的 `Entity<TKey>` / 审计基类 / `AggregateRoot<TKey>`：基类已带应用给号的主键；聚合根通过 `AddLocalEvent`/`AddDistributedEvent` 收集事件，`MotteDbContext.SaveChangesAsync` 会在保存成功后按顺序交给事件总线（本地事件在 UoW 提交前事务内，分布式事件经 Outbox 同事务落行），未注册对应总线时明确抛错。
 - 需要租户隔离就实现 `ITenantEntity`，需要软删就 `ISoftDelete`，需要审计列就 `ICreationAudited`/`IModificationAudited`/`IFullAudited`；这些接口同时是过滤、改写、落戳的开关。
 - **唯一性不要用可空 `TenantId` 列表达**，用框架维护的非空 `OwnerKey`（`t:{tenantId}` 或 `host`）与归一化名字组复合唯一索引，否则各库对 `NULL` 的唯一语义不一致。
-- **复合索引名会顶到库上限**：QuickSql 生成 `IX_<表>_<列…>`，MySQL 64 / PostgreSQL 63 就截断或拒建。框架侧靠 `MotteSchemaNamingTests` 全仓守卫，业务模块同理——表名和列名加起来别超过那个数，超长就 shorten 表名（`MottePermissionGrantRow` → 表 `MotteGrant` 就是这么来的）。
+- **复合索引名会顶到库上限**：QuickSql 生成 `IX_<表>_<列…>`，MySQL 64 / PostgreSQL 63 就截断或拒建。框架侧靠 `MotteSchemaNamingTests` 全仓守卫，业务模块同理——表名和列名加起来别超过那个数，超长就缩短表名（例如应用层的 `SparkPermissionGrantRow` 映射为短表 `SparkGrant`）。
 
 ### 3. 结构、脚本、种子
 
@@ -53,7 +53,9 @@ public sealed class OrdersModule : MotteModule;
 
 ### 4. 端点
 
-把契约接口写成 `IOrderAppService : IApplicationService`，方法上的路由/幂等/限流用属性表达（`[MotteRoute]`、`[MotteIdempotent]`、`[MotteRateLimit]`、`[MotteApiOperation]`），`[Authorize]` 写在接口上会被继承。**接口不派生 `IApplicationService` 就没有端点**——生成器给诊断而不是静默跳过。DTO 上的 DataAnnotations 会被递归校验并回结构化 400，标量参数上的校验特性同样进端点。
+把契约接口写成 `IOrderAppService : IApplicationService`，方法上的路由/幂等/限流用属性表达（`[MotteRoute]`、`[MotteIdempotent]`、`[MotteRateLimit]`、`[MotteApiOperation]`），`[Authorize]` 写在接口上会被继承。`IApplicationService` 既可以来自 `Motte.AspNetCore.HttpApi`，也可以来自 `Motte.Ddd.Application.Contracts`（`Motte.Application.Services`）；生成器两者都识别。**接口不派生 `IApplicationService` 就没有端点**——生成器给诊断而不是静默跳过。DTO 上的 DataAnnotations 会被递归校验并回结构化 400，标量参数上的校验特性同样进端点。
+
+应用层可直接继承 `Motte.Ddd.Application` 的 `ApplicationService` / `ReadOnlyAppService` / `CrudAppService`：基类构造接收 `IServiceProvider`，提供当前租户/用户、UoW、ID 生成、`CheckPolicyAsync`（基于 `IMottePermissionChecker`，拒绝时抛 `MotteForbiddenException`）以及 `Map`/`Map(source, destination)`；映射与就地更新分别通过 `IMotteObjectMapper<,>`、`IMotteObjectUpdater<,>` 由 Mapperly 编译期生成并注册。DTO 与分页输入来自 `Motte.Ddd.Application.Contracts`（审计字段采用 Motte.Data 的 `CreationTime`/`CreatorId`/`ModificationTime`/`ModifierId`/`IsDeleted`/`DeletedAt`），分页扩展 `PageBy` 面向 QuickSql `IQuery<T>`。
 
 生成的端点默认进工作单元（`Motte:HttpApi` 那节可全局调，`[MotteUnitOfWork]` 可单端点覆写）。
 

@@ -11,4 +11,10 @@ public interface IMotteIntegrationEventBus
     /// <summary>Publishes one integration event.</summary>
     ValueTask PublishAsync<TEvent>(TEvent eventData, CancellationToken cancellationToken = default)
         where TEvent : IMotteIntegrationEvent;
+
+    /// <summary>
+    /// Publishes one integration event known only through the contract, typically collected by an aggregate
+    /// root. The runtime type supplies the event name and payload shape.
+    /// </summary>
+    ValueTask PublishAsync(IMotteIntegrationEvent eventData, CancellationToken cancellationToken = default);
 }

@@ -17,6 +17,7 @@
     <PackageVersion Include="Npgsql" Version="11.0.0" />
     <PackageVersion Include="Quick.Redis" Version="10.4.2" />
     <PackageVersion Include="QuickId" Version="11.0.0" />
+    <PackageVersion Include="QuickSql.Abstractions" Version="12.1.0" />
     <PackageVersion Include="QuickSql.Core" Version="12.1.0" />
     <PackageVersion Include="QuickSql.Generators" Version="12.1.0" />
     <PackageVersion Include="QuickSql.Providers.MySql" Version="12.1.0" />

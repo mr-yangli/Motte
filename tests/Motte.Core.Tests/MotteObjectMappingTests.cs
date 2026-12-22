@@ -26,6 +26,32 @@ public sealed class MotteObjectMappingTests
     }
 
     [Fact]
+    public void AddMotteObjectUpdater_RegistersExplicitStronglyTypedUpdater()
+    {
+        var services = new ServiceCollection();
+        services.AddMotteCoreTestsObjectMappers();
+        services.AddMotteApplication<ObjectMappingHostModule>();
+        using var provider = services.BuildServiceProvider();
+
+        var updater = provider.GetRequiredService<IMotteObjectUpdater<UpdateUserRequest, UserResponse>>();
+        var target = new UserResponse { Name = "old", IsAdministrator = true };
+        updater.Map(new UpdateUserRequest("new"), target);
+
+        Assert.Equal("new", target.Name);
+        Assert.True(target.IsAdministrator);
+    }
+
+    [Fact]
+    public void AddMotteObjectUpdater_RejectsDuplicateSourceDestinationPair()
+    {
+        var services = new ServiceCollection();
+        services.AddMotteObjectUpdater<UpdateUserRequest, UserResponse, UpdateUserMapper>();
+
+        Assert.Throws<InvalidOperationException>(() =>
+            services.AddMotteObjectUpdater<UpdateUserRequest, UserResponse, UpdateUserMapper>());
+    }
+
+    [Fact]
     public void AddMotteObjectMapper_RejectsDuplicateSourceDestinationPair()
     {
         var services = new ServiceCollection();
@@ -112,6 +138,8 @@ public sealed class ObjectMappingHostModule : MotteModule;
 
 public sealed record CreateUserRequest(string Name, bool IsAdministrator);
 
+public sealed record UpdateUserRequest(string Name);
+
 public sealed class UserResponse
 {
     public UserResponse()
@@ -129,4 +157,11 @@ public partial class CreateUserMapper : IMotteObjectMapper<CreateUserRequest, Us
     [MapperIgnoreSource(nameof(CreateUserRequest.IsAdministrator))]
     [MapperIgnoreTarget(nameof(UserResponse.IsAdministrator))]
     public partial UserResponse Map(CreateUserRequest source);
+}
+
+[Mapper]
+public partial class UpdateUserMapper : IMotteObjectUpdater<UpdateUserRequest, UserResponse>
+{
+    [MapperIgnoreTarget(nameof(UserResponse.IsAdministrator))]
+    public partial void Map(UpdateUserRequest source, UserResponse destination);
 }

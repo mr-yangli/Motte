@@ -40,10 +40,16 @@ sealed class TestDoc : IFullAudited, ITenantEntity
 sealed class TestDataDbContext(QuickSqlOrm orm, IServiceProvider services) : MotteDbContext(orm, services)
 {
     public DbSet<TestDoc> Docs => Set<TestDoc>();
+
+    public DbSet<AuditUser> AuditUsers => Set<AuditUser>();
 }
 
 /// <summary>Tells the ORM this test module owns the document entity, as a business module would.</summary>
 sealed class TestDocSchemaContributor : Motte.QuickSql.IQuickSqlSchemaContributor
 {
-    public void RegisterEntities(QuickSqlOrm orm) => orm.Schemas.Contract<TestDoc>();
+    public void RegisterEntities(QuickSqlOrm orm)
+    {
+        orm.Schemas.Contract<TestDoc>();
+        orm.Schemas.Contract<AuditUser>();
+    }
 }

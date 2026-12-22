@@ -394,6 +394,47 @@ public sealed class MotteApplicationEndpointGeneratorTests
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
     }
 
+    [Fact]
+    public void Generator_AcceptsDddApplicationServiceMarker()
+    {
+        const string source = """
+            using System;
+            using System.Threading;
+            using System.Threading.Tasks;
+
+            namespace Motte.Application.Services
+            {
+                public interface IApplicationService { }
+            }
+
+            namespace Motte.AspNetCore.HttpApi
+            {
+                [AttributeUsage(AttributeTargets.Method)]
+                public sealed class MotteRouteAttribute(string method, string template) : Attribute
+                {
+                    public string Method { get; } = method;
+                    public string Template { get; } = template;
+                }
+            }
+
+            namespace Demo
+            {
+                public interface IItemsService : Motte.Application.Services.IApplicationService
+                {
+                    [Motte.AspNetCore.HttpApi.MotteRoute("GET", "/items")]
+                    Task<string> GetAsync(CancellationToken cancellationToken);
+                }
+            }
+            """;
+
+        var run = RunGenerator(source).GetRunResult();
+
+        Assert.DoesNotContain(run.Diagnostics, static item => item.Severity == DiagnosticSeverity.Error);
+        var generated = Assert.Single(run.GeneratedTrees).ToString();
+        Assert.Contains("/items", generated, StringComparison.Ordinal);
+        Assert.Contains("IItemsService", generated, StringComparison.Ordinal);
+    }
+
     private static GeneratorDriver RunGenerator(string source)
     {
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)

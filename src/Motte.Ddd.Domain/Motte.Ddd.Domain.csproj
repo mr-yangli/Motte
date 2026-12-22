@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Motte.Ddd.Domain</PackageId>
+    <Description>DDD domain building blocks for Motte: entities, aggregate roots, audit base classes, value objects, and aggregate domain events.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Motte.Core\Motte.Core.csproj" />
+    <ProjectReference Include="..\Motte.Data\Motte.Data.csproj" />
+    <ProjectReference Include="..\Motte.EventBus.Abstractions\Motte.EventBus.Abstractions.csproj" />
+    <ProjectReference Include="..\Motte.Ddd.Domain.Shared\Motte.Ddd.Domain.Shared.csproj" />
+    <PackageReference Include="QuickSql.Abstractions" />
+  </ItemGroup>
+</Project>

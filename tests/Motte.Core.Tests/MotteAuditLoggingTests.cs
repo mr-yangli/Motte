@@ -3,7 +3,6 @@ using QuickSql;
 using QuickSql.Schema;
 using Motte.AuditLogging;
 using Motte.Data;
-using Motte.Identity;
 using Motte.Modularity;
 using Motte.MultiTenancy;
 using Motte.QuickSql;
@@ -53,7 +52,7 @@ public sealed class MotteAuditLoggingTests : IDisposable
         using var scope = (await _providerTask).CreateScope();
         var services = scope.ServiceProvider;
         var audit = services.GetRequiredService<IMotteAuditLogWriter>();
-        var users = services.GetRequiredService<IMotteUserManager>();
+        var users = services.GetRequiredService<TestUserManager>();
         var query = services.GetRequiredService<IMotteAuditLogQueryService>();
         var token = TestContext.Current.CancellationToken;
 
@@ -74,28 +73,28 @@ public sealed class MotteAuditLoggingTests : IDisposable
 
         var changes = await query.GetChangesAsync(entry.Id, token);
         Assert.All(changes, static change => Assert.Equal("updated", change.ChangeType));
-        Assert.All(changes, static change => Assert.Equal(nameof(MotteUser), change.EntityType));
+        Assert.All(changes, static change => Assert.Equal(nameof(AuditUser), change.EntityType));
 
-        var password = Assert.Single(changes, static change => change.PropertyName == nameof(MotteUser.PasswordHash));
+        var password = Assert.Single(changes, static change => change.PropertyName == nameof(AuditUser.PasswordHash));
         Assert.Equal("***", password.NewValue);
         Assert.Equal("***", password.OriginalValue);
 
         // Both stamps behave like credentials, so they must never be stored in readable form.
         Assert.All(
-            changes.Where(static change => change.PropertyName is nameof(MotteUser.SecurityStamp)
-                or nameof(MotteUser.ConcurrencyStamp)),
+            changes.Where(static change => change.PropertyName is nameof(AuditUser.SecurityStamp)
+                or nameof(AuditUser.ConcurrencyStamp)),
             change => Assert.Equal("***", change.NewValue));
 
         // A plain counter shows the original value rule without a credential in the way.
         var attempted = Assert.Single(entries, record => record.Action == "identity.validate");
         var counters = await query.GetChangesAsync(attempted.Id, token);
         var failure = Assert.Single(
-            counters, static change => change.PropertyName == nameof(MotteUser.AccessFailedCount));
+            counters, static change => change.PropertyName == nameof(AuditUser.AccessFailedCount));
         Assert.Equal("0", failure.OriginalValue);
         Assert.Equal("1", failure.NewValue);
 
         // The earlier entry covers the insert, which is described by its key instead of a column dump.
-        var insert = Assert.Single(entries, record => record.Action == "entity:MotteUser");
+        var insert = Assert.Single(entries, record => record.Action == "entity:AuditUser");
         var insertedChanges = await query.GetChangesAsync(insert.Id, token);
         var createdRow = Assert.Single(insertedChanges);
         Assert.Equal("inserted", createdRow.ChangeType);
@@ -109,7 +108,7 @@ public sealed class MotteAuditLoggingTests : IDisposable
 
         using var scope = (await _providerTask).CreateScope();
         var manager = scope.ServiceProvider.GetRequiredService<IMotteUnitOfWorkManager>();
-        var users = scope.ServiceProvider.GetRequiredService<IMotteUserManager>();
+        var users = scope.ServiceProvider.GetRequiredService<TestUserManager>();
 
         await using (var unitOfWork = manager.Begin())
         {
@@ -119,7 +118,7 @@ public sealed class MotteAuditLoggingTests : IDisposable
 
         Assert.Equal(before, await CountEntriesAsync());
         using var check = (await _providerTask).CreateScope();
-        Assert.Null(await check.ServiceProvider.GetRequiredService<IMotteUserManager>()
+        Assert.Null(await check.ServiceProvider.GetRequiredService<TestUserManager>()
             .FindByNameAsync("doomed", TestContext.Current.CancellationToken));
     }
 
@@ -383,7 +382,7 @@ public sealed class MotteAuditLoggingTests : IDisposable
 
         // Capture is off, so no ORM is ever touched and no identifier is consumed.
         writer.SetAction("nothing");
-        writer.Record(new MotteEntityChangeSet(typeof(MotteUser), nameof(MotteUser), "Id=1", "updated",
+        writer.Record(new MotteEntityChangeSet(typeof(AuditUser), nameof(AuditUser), "Id=1", "updated",
             [new MotteEntityChange("Email", "a", "b")]));
         await writer.FlushAsync(TestContext.Current.CancellationToken);
     }
@@ -512,14 +511,14 @@ public sealed class MotteAuditLoggingTests : IDisposable
     [Fact]
     public async Task IgnoredEntityTypesProduceNoChangeRows()
     {
-        var provider = await BuildProviderAsync(static options => options.IgnoredEntityTypeNames.Add(nameof(MotteUser)));
+        var provider = await BuildProviderAsync(static options => options.IgnoredEntityTypeNames.Add(nameof(AuditUser)));
         using var scope = provider.CreateScope();
         var audit = scope.ServiceProvider.GetRequiredService<IMotteAuditLogWriter>();
         var query = scope.ServiceProvider.GetRequiredService<IMotteAuditLogQueryService>();
         var token = TestContext.Current.CancellationToken;
 
         audit.SetAction("identity.create");
-        Assert.True((await scope.ServiceProvider.GetRequiredService<IMotteUserManager>()
+        Assert.True((await scope.ServiceProvider.GetRequiredService<TestUserManager>()
             .CreateAsync("kim", "Password1234", cancellationToken: token)).IsSuccess);
 
         var entry = Assert.Single(await query.FindAsync(new MotteAuditLogQuery(Action: "identity.create"), token));
@@ -558,16 +557,16 @@ public sealed class MotteAuditLoggingTests : IDisposable
     public void EntityHistoryOptions_NarrowWhichEntitiesAreCaptured()
     {
         var options = new MotteAuditLoggingOptions();
-        Assert.True(options.IsEntityHistoryEnabled(typeof(MotteUser)));
+        Assert.True(options.IsEntityHistoryEnabled(typeof(AuditUser)));
 
-        options.IgnoredEntityTypeNames.Add(nameof(MotteUser));
-        Assert.False(options.IsEntityHistoryEnabled(typeof(MotteUser)));
+        options.IgnoredEntityTypeNames.Add(nameof(AuditUser));
+        Assert.False(options.IsEntityHistoryEnabled(typeof(AuditUser)));
 
         // A selector decides alone, so an entity outside every selector is not captured.
         var selected = new MotteAuditLoggingOptions();
-        selected.EntityHistorySelectors.Add(static type => type.Name == nameof(MotteRole));
-        Assert.True(selected.IsEntityHistoryEnabled(typeof(MotteRole)));
-        Assert.False(selected.IsEntityHistoryEnabled(typeof(MotteUser)));
+        selected.EntityHistorySelectors.Add(static type => type.Name == nameof(TestDoc));
+        Assert.True(selected.IsEntityHistoryEnabled(typeof(TestDoc)));
+        Assert.False(selected.IsEntityHistoryEnabled(typeof(AuditUser)));
     }
 
     [Fact]
@@ -671,7 +670,7 @@ public sealed class MotteAuditLoggingTests : IDisposable
         services.AddSingleton(TimeProvider.System);
         services.AddLogging();
         services.AddMotteApplication<AuditHostModule>();
-        services.Configure<MotteIdentityOptions>(options => options.PasswordIterations = 1_000);
+        services.AddAuditUserServices();
         if (configure is not null)
         {
             services.Configure(configure);
@@ -747,6 +746,6 @@ public sealed class MotteAuditLoggingTests : IDisposable
         Assert.True(targets.HasFlag(AttributeTargets.Property), nameof(AttributeTargets.Property));
     }
 
-    [DependsOn(typeof(MotteIdentityModule), typeof(MotteAuditLoggingModule), typeof(MotteMultiTenancyModule))]
+    [DependsOn(typeof(MotteAuditLoggingModule), typeof(MotteMultiTenancyModule), typeof(MotteQuickSqlModule), typeof(MotteDataModule))]
     sealed class AuditHostModule : MotteModule;
 }

@@ -3,7 +3,6 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.Extensions.DependencyInjection;
 using Motte.Conventions;
-using Motte.Identity;
 using Motte.Modularity;
 using Motte.QuickSql;
 using Motte.Security;
@@ -186,19 +185,19 @@ public sealed class MotteConventionScannerTests
         services.AddSingleton(TimeProvider.System);
         services.AddMotteApplication<ScannerProbeModule>();
 
-        // The identity module no longer hand-registers its managers; the scan must produce them instead.
-        Assert.Contains(services, static descriptor => descriptor.ServiceType == typeof(IMotteUserManager)
-            && descriptor.ImplementationType == typeof(MotteUserManager)
-            && descriptor.Lifetime == ServiceLifetime.Scoped);
-        Assert.Contains(services, static descriptor => descriptor.ServiceType == typeof(IMottePasswordHasher)
+        // The scan must produce services from the module graph rather than hand-written lines.
+        Assert.Contains(services, static descriptor => descriptor.ServiceType == typeof(global::Motte.Id.IMotteIdGenerator)
             && descriptor.Lifetime == ServiceLifetime.Singleton);
-        Assert.Contains(services, static descriptor => descriptor.ServiceType == typeof(MotteIdentityDbContext));
+        Assert.Contains(services, static descriptor => descriptor.ServiceType == typeof(IMotteRetentionGate)
+            && descriptor.ImplementationType == typeof(MotteRetentionGate)
+            && descriptor.Lifetime == ServiceLifetime.Scoped);
+        Assert.Contains(services, static descriptor => descriptor.ServiceType == typeof(MotteConventionReport));
         Assert.Contains(services, static descriptor => descriptor.ServiceType == typeof(IQuickSqlSchemaContributor)
             && descriptor.Lifetime == ServiceLifetime.Singleton);
         Assert.Contains(services, static descriptor => descriptor.ServiceType == typeof(MotteConventionReport));
     }
 
-    [DependsOn(typeof(MotteIdentityModule))]
+    [DependsOn(typeof(MotteQuickSqlModule))]
     sealed class ScannerProbeModule : MotteModule;
 
     [Fact]

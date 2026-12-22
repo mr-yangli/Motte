@@ -72,19 +72,6 @@ public sealed class MotteRepositoryTests : IDisposable
     }
 
     [Fact]
-    public void FrameworkEntitiesPublishRepositoriesToo()
-    {
-        // ABP does the same for its own modules: a host can extend identity through the repository contract
-        // instead of reaching into the session, which keeps the tenant filter and audit stamping in place.
-        using var scope = _provider.CreateScope();
-
-        Assert.NotNull(scope.ServiceProvider.GetService<IRepository<Motte.Identity.MotteUser, long>>());
-        Assert.NotNull(scope.ServiceProvider.GetService<IRepository<Motte.Identity.MotteRole, long>>());
-        Assert.NotNull(scope.ServiceProvider.GetService<IRepository<Motte.Identity.MotteRefreshToken, long>>());
-        Assert.NotNull(scope.ServiceProvider.GetService<IRepository<Motte.Identity.MotteUser>>());
-    }
-
-    [Fact]
     public async Task TheKeyFreeAliasResolvesToTheSameRepository()
     {
         using var scope = _provider.CreateScope();
@@ -334,8 +321,7 @@ public sealed class MotteRepositoryTests : IDisposable
 [DependsOn(
     typeof(MotteQuickSqlModule),
     typeof(MotteMultiTenancyModule),
-    typeof(MotteDataModule),
-    typeof(Motte.Identity.MotteIdentityModule))]
+    typeof(MotteDataModule))]
 public sealed class RepositoryHostModule : MotteModule;
 
 [Table("RepoDoc")]

@@ -3,14 +3,13 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.DependencyInjection;
 using Motte.AspNetCore;
 using Motte.AspNetCore.Scalar.DependencyInjection;
-using Motte.Identity;
 using Motte.Modularity;
 using Motte.Security;
 
 namespace Motte.Authentication.Jwt;
 
 /// <summary>
-/// Registers JWT issuance, bearer validation, and the authentication endpoints.
+/// Registers JWT issuance and bearer validation.
 /// </summary>
 /// <remarks>
 /// Keys are host configuration and are validated during startup, so an unset, short, or duplicated key
@@ -18,7 +17,7 @@ namespace Motte.Authentication.Jwt;
 /// lifetimes, and signing keys are read from <c>Motte:Jwt</c>; the key material itself belongs in a
 /// protected source such as user secrets or a secret store, never in a committed file.
 /// </remarks>
-[DependsOn(typeof(MotteIdentityModule), typeof(MotteAspNetCoreModule), typeof(MotteSecurityModule))]
+[DependsOn(typeof(MotteAspNetCoreModule), typeof(MotteSecurityModule))]
 public sealed class MotteAuthenticationJwtModule : MotteModule
 {
     /// <inheritdoc />

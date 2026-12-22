@@ -32,4 +32,32 @@ public static class MotteObjectMappingServiceCollectionExtensions
         services.AddScoped(serviceType, typeof(TMapper));
         return services;
     }
+
+    /// <summary>Registers a strongly typed in-place updater without runtime assembly scanning.</summary>
+    /// <typeparam name="TSource">The source type.</typeparam>
+    /// <typeparam name="TDestination">The existing destination type.</typeparam>
+    /// <typeparam name="TUpdater">The updater implementation.</typeparam>
+    /// <param name="services">The service collection to update.</param>
+    /// <returns>The same service collection for chaining.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// An updater for the source and destination types is already registered.
+    /// </exception>
+    public static IServiceCollection AddMotteObjectUpdater<TSource, TDestination, TUpdater>(
+        this IServiceCollection services)
+        where TSource : notnull
+        where TDestination : notnull
+        where TUpdater : class, IMotteObjectUpdater<TSource, TDestination>
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        var serviceType = typeof(IMotteObjectUpdater<TSource, TDestination>);
+        if (services.Any(descriptor => descriptor.ServiceType == serviceType))
+        {
+            throw new InvalidOperationException(
+                $"An updater from '{typeof(TSource)}' to '{typeof(TDestination)}' is already registered.");
+        }
+
+        services.AddScoped(serviceType, typeof(TUpdater));
+        return services;
+    }
 }

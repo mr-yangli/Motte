@@ -21,7 +21,6 @@
 | `Motte:Retention` | `MotteRetentionOptions` | `Motte.QuickSql` |
 | `Motte:EventBus` | `MotteEventBusOptions` | `Motte.EventBus.Local` |
 | `Motte:EventBus:RabbitMq` | `MotteRabbitMqOptions` | `Motte.EventBus.RabbitMq` |
-| `Motte:Identity` | `MotteIdentityOptions` | `Motte.Identity` |
 | `Motte:Jwt` | `MotteJwtOptions` | `Motte.Authentication.Jwt` |
 | `Motte:Authorization` | `MotteAuthorizationOptions` | `Motte.Authorization` |
 | `Motte:AuditLogging` | `MotteAuditLoggingOptions` | `Motte.AuditLogging` |
@@ -136,22 +135,6 @@
 | `RetryIntervalMilliseconds` | `[30000,120000,600000,1800000,7200000]` | 每次重试的 TTL（毫秒）；负数拒绝；超出数组长度取最后一项 |
 | `RetryQueueSuffix` | `.retry` | 延迟重试队列后缀 |
 | `DeadLetterQueueSuffix` | `.dead` | 死信队列后缀 |
-
-## Motte:Identity
-
-| 键 | 默认 | 说明 |
-| --- | --- | --- |
-| `PasswordMinLength` | `10` | >0 |
-| `PasswordRequireDigit` / `…Uppercase` / `…Lowercase` | `true` | 三类字符要求 |
-| `PasswordIterations` | `600000` | PBKDF2-SHA256 迭代数，有效范围 **1000..10000000**，越界启动即拒（上限防一个错配或坏行把每次验密变成数秒的拒绝服务）；散列串内嵌迭代数，上调只影响下次改密 |
-| `PasswordSaltSize` | `16` | **16..48** 字节——下限是 `RandomToken` 的入口校验，上限是 `SecurityStamp`/`ConcurrencyStamp` 那两列 64 字符能装下的 base64url 最大输入 |
-| `PasswordKeySize` | `32` | **16..64** 字节 |
-| `IsLockoutEnabled` | `true` | 连续失败锁账号 |
-| `MaxFailedAccessAttempts` | `5` | >0；锁定窗口过期后计数清零，否则一次猜测就能永久锁死一个账号 |
-| `LockoutDuration` | `15m` | >0 |
-| `RefreshTokenLifetime` | `14d` | >0 |
-| `RefreshTokenSize` | `32` | 熵字节数，**≥16** |
-| `RevokeFamilyOnReuse` | `true` | 重放已兑换的 token 就撤销整族；关掉等于允许并发使用同一族 |
 
 ## Motte:Jwt
 

@@ -1,0 +1,17 @@
+using Motte.Application.Dtos;
+using Motte.Data;
+using Motte.QuickSql;
+
+namespace Motte.Application.Services;
+
+/// <summary>Read-only application service using the default paged and sorted query input.</summary>
+/// <typeparam name="TEntity">The entity type.</typeparam>
+/// <typeparam name="TEntityDto">The DTO type returned for entities and list items.</typeparam>
+/// <typeparam name="TKey">The entity key type.</typeparam>
+/// <param name="repository">Keyed repository used for queries.</param>
+/// <param name="services">Scoped service provider.</param>
+public abstract class ReadOnlyAppService<TEntity, TEntityDto, TKey>(
+    IReadOnlyRepository<TEntity, TKey> repository,
+    IServiceProvider services)
+    : ReadOnlyAppService<TEntity, TEntityDto, TEntityDto, TKey, PagedAndSortedRequestInput>(repository, services)
+    where TEntity : class, IEntity<TKey>;

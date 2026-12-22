@@ -1,7 +1,6 @@
 using System.Threading;
 using System.Threading.Tasks;
 using Motte.AspNetCore.Http;
-using Motte.Authentication.Jwt;
 using Motte.DynamicProxy;
 using Xunit;
 
@@ -14,19 +13,19 @@ public sealed class MotteDynamicProxyTests
     {
         var target = new StubAuthService();
         var interceptor = new RecordingInterceptor();
-        var proxy = MotteAuthApplicationServiceProxy.Create(
+        var proxy = ProbeAuthServiceProxy.Create(
             target,
             EmptyServiceProvider.Instance,
             interceptor);
-        var request = new MotteLoginRequest { UserName = "ada", Password = "secret" };
+        var request = new ProbeLoginRequest { UserName = "ada", Password = "secret" };
 
         var result = await proxy.LoginAsync(request, CancellationToken.None);
 
         Assert.Equal("access", result.AccessToken);
         Assert.Equal(1, target.LoginCalls);
         var invocation = Assert.Single(interceptor.Invocations);
-        Assert.Equal(typeof(IMotteAuthApplicationService), invocation.TargetType);
-        Assert.Equal(nameof(IMotteAuthApplicationService.LoginAsync), invocation.MethodName);
+        Assert.Equal(typeof(IProbeAuthService), invocation.TargetType);
+        Assert.Equal(nameof(IProbeAuthService.LoginAsync), invocation.MethodName);
         Assert.Same(request, invocation.Arguments[0]);
         Assert.Equal(CancellationToken.None, invocation.Arguments[1]);
         Assert.Same(EmptyServiceProvider.Instance, invocation.Services);
@@ -37,16 +36,16 @@ public sealed class MotteDynamicProxyTests
     {
         var target = new StubAuthService();
         var interceptor = new RecordingInterceptor();
-        var proxy = MotteAuthApplicationServiceProxy.Create(
+        var proxy = ProbeAuthServiceProxy.Create(
             target,
             EmptyServiceProvider.Instance,
             interceptor);
 
-        await proxy.LogoutAsync(new MotteRefreshRequest { RefreshToken = "refresh" }, CancellationToken.None);
+        await proxy.LogoutAsync(new ProbeRefreshRequest { RefreshToken = "refresh" }, CancellationToken.None);
 
         Assert.Equal(1, target.LogoutCalls);
         var invocation = Assert.Single(interceptor.Invocations);
-        Assert.Equal(nameof(IMotteAuthApplicationService.LogoutAsync), invocation.MethodName);
+        Assert.Equal(nameof(IProbeAuthService.LogoutAsync), invocation.MethodName);
     }
 
     [Fact]
@@ -55,13 +54,13 @@ public sealed class MotteDynamicProxyTests
         var order = new List<string>();
         var first = new OrderInterceptor("first", order);
         var second = new OrderInterceptor("second", order);
-        var proxy = MotteAuthApplicationServiceProxy.Create(
+        var proxy = ProbeAuthServiceProxy.Create(
             new StubAuthService(),
             EmptyServiceProvider.Instance,
             first,
             second);
 
-        await proxy.RefreshAsync(new MotteRefreshRequest { RefreshToken = "refresh" }, CancellationToken.None);
+        await proxy.RefreshAsync(new ProbeRefreshRequest { RefreshToken = "refresh" }, CancellationToken.None);
 
         Assert.Equal(
             ["first:before", "second:before", "second:after", "first:after"],
@@ -76,13 +75,13 @@ public sealed class MotteDynamicProxyTests
             LoginFailure = new MotteHttpException(401, "Identity.InvalidCredentials", "Bad credentials."),
         };
         var interceptor = new RecordingInterceptor();
-        var proxy = MotteAuthApplicationServiceProxy.Create(
+        var proxy = ProbeAuthServiceProxy.Create(
             target,
             EmptyServiceProvider.Instance,
             interceptor);
 
         var exception = await Assert.ThrowsAsync<MotteHttpException>(async () =>
-            await proxy.LoginAsync(new MotteLoginRequest { UserName = "ada", Password = "wrong" }, CancellationToken.None));
+            await proxy.LoginAsync(new ProbeLoginRequest { UserName = "ada", Password = "wrong" }, CancellationToken.None));
 
         Assert.Equal("Identity.InvalidCredentials", exception.Code);
         Assert.Single(interceptor.Invocations);
@@ -95,13 +94,13 @@ public sealed class MotteDynamicProxyTests
         var first = new OrderInterceptor("first", order);
         var second = new OrderInterceptor("second", order);
         var interceptors = new IMotteProxyInterceptor[] { first };
-        var proxy = MotteAuthApplicationServiceProxy.Create(
+        var proxy = ProbeAuthServiceProxy.Create(
             new StubAuthService(),
             EmptyServiceProvider.Instance,
             interceptors);
 
         interceptors[0] = second;
-        await proxy.LogoutAsync(new MotteRefreshRequest { RefreshToken = "refresh" }, CancellationToken.None);
+        await proxy.LogoutAsync(new ProbeRefreshRequest { RefreshToken = "refresh" }, CancellationToken.None);
 
         Assert.Equal(["first:before", "first:after"], order);
     }
@@ -110,7 +109,7 @@ public sealed class MotteDynamicProxyTests
     public void GeneratedAuthProxy_RejectsNullInterceptor()
     {
         Assert.Throws<ArgumentNullException>(() =>
-            MotteAuthApplicationServiceProxy.Create(
+            ProbeAuthServiceProxy.Create(
                 new StubAuthService(),
                 EmptyServiceProvider.Instance,
                 new IMotteProxyInterceptor[] { null! }));
@@ -120,10 +119,10 @@ public sealed class MotteDynamicProxyTests
     public async Task GeneratedAuthProxy_CallsTargetWithoutInterceptors()
     {
         var target = new StubAuthService();
-        var proxy = MotteAuthApplicationServiceProxy.Create(target, EmptyServiceProvider.Instance);
+        var proxy = ProbeAuthServiceProxy.Create(target, EmptyServiceProvider.Instance);
 
         var result = await proxy.LoginAsync(
-            new MotteLoginRequest { UserName = "ada", Password = "secret" },
+            new ProbeLoginRequest { UserName = "ada", Password = "secret" },
             CancellationToken.None);
 
         Assert.Equal("access", result.AccessToken);
@@ -207,7 +206,7 @@ public sealed class MotteDynamicProxyTests
         }
     }
 
-    private sealed class StubAuthService : IMotteAuthApplicationService
+    private sealed class StubAuthService : IProbeAuthService
     {
         public int LoginCalls { get; private set; }
 
@@ -215,8 +214,8 @@ public sealed class MotteDynamicProxyTests
 
         public Exception? LoginFailure { get; init; }
 
-        public ValueTask<MotteAuthTokenResponse> LoginAsync(
-            MotteLoginRequest request,
+        public ValueTask<ProbeAuthToken> LoginAsync(
+            ProbeLoginRequest request,
             CancellationToken cancellationToken)
         {
             LoginCalls++;
@@ -228,18 +227,18 @@ public sealed class MotteDynamicProxyTests
             return ValueTask.FromResult(Token());
         }
 
-        public ValueTask<MotteAuthTokenResponse> RefreshAsync(
-            MotteRefreshRequest request,
+        public ValueTask<ProbeAuthToken> RefreshAsync(
+            ProbeRefreshRequest request,
             CancellationToken cancellationToken)
             => ValueTask.FromResult(Token());
 
-        public ValueTask LogoutAsync(MotteRefreshRequest request, CancellationToken cancellationToken)
+        public ValueTask LogoutAsync(ProbeRefreshRequest request, CancellationToken cancellationToken)
         {
             LogoutCalls++;
             return ValueTask.CompletedTask;
         }
 
-        private static MotteAuthTokenResponse Token()
+        private static ProbeAuthToken Token()
             => new("access", DateTime.UtcNow.AddMinutes(5), "refresh");
     }
 
@@ -263,4 +262,29 @@ internal interface IMotteProxyTestService
     void Reset();
 
     int Add(int left, int right);
+}
+
+
+public sealed record ProbeLoginRequest
+{
+    public string UserName { get; init; } = string.Empty;
+
+    public string Password { get; init; } = string.Empty;
+}
+
+public sealed record ProbeRefreshRequest
+{
+    public string RefreshToken { get; init; } = string.Empty;
+}
+
+public sealed record ProbeAuthToken(string AccessToken, DateTime ExpiresAtUtc, string RefreshToken);
+
+[MotteProxy]
+public interface IProbeAuthService
+{
+    ValueTask<ProbeAuthToken> LoginAsync(ProbeLoginRequest request, CancellationToken cancellationToken);
+
+    ValueTask<ProbeAuthToken> RefreshAsync(ProbeRefreshRequest request, CancellationToken cancellationToken);
+
+    ValueTask LogoutAsync(ProbeRefreshRequest request, CancellationToken cancellationToken);
 }

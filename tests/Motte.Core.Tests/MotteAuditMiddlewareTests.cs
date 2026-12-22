@@ -10,8 +10,8 @@ using QuickSql.Schema;
 using Motte.AspNetCore.AuditLogging;
 using Motte.AspNetCore.Health;
 using Motte.AuditLogging;
-using Motte.Identity;
 using Motte.Modularity;
+using Motte.Data;
 using Motte.MultiTenancy;
 using Motte.QuickSql;
 using Xunit;
@@ -223,7 +223,7 @@ public sealed class MotteAuditMiddlewareTests : IAsyncLifetime
         Assert.Single(await EntriesAsync(services, "/audit/users"));
         Assert.Contains(
             await query.GetChangesAsync(entry.Id, TestContext.Current.CancellationToken),
-            static change => change.EntityType == nameof(MotteUser) && change.ChangeType == "inserted");
+            static change => change.EntityType == nameof(AuditUser) && change.ChangeType == "inserted");
     }
 
     async Task<(HttpClient Client, IServiceProvider Services)> StartAsync(
@@ -235,10 +235,10 @@ public sealed class MotteAuditMiddlewareTests : IAsyncLifetime
         builder.Logging.ClearProviders();
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddMotteApplication<AuditHttpModule>();
+        builder.Services.AddAuditUserServices();
         // A probe that refuses, so /health/ready answers 503 — the shape that would otherwise write an audit
         // row on every load-balancer poll.
         builder.Services.AddSingleton<Motte.Health.IMotteDependencyProbe>(new UnreachableProbe());
-        builder.Services.Configure<MotteIdentityOptions>(options => options.PasswordIterations = 1_000);
         builder.Services.Configure<MotteMultiTenancyOptions>(options =>
             options.Tenants.Add(new TenantDefinition { Id = 1, Key = "acme", Name = "Acme" }));
         builder.Services.AddMotteQuickSqlOrm(DbKind.Sqlite, $"Data Source={database}", schema =>
@@ -313,7 +313,7 @@ public sealed class MotteAuditMiddlewareTests : IAsyncLifetime
 
     static async Task<IResult> CreateUserAsync(HttpContext context)
     {
-        var users = context.RequestServices.GetRequiredService<IMotteUserManager>();
+        var users = context.RequestServices.GetRequiredService<TestUserManager>();
         var created = await users.CreateAsync(
             "http-ada",
             "Password1234",
@@ -353,7 +353,7 @@ public sealed class MotteAuditMiddlewareTests : IAsyncLifetime
     }
 }
 
-[DependsOn(typeof(MotteAuditLoggingModule), typeof(MotteIdentityModule), typeof(MotteMultiTenancyModule))]
+[DependsOn(typeof(MotteAuditLoggingModule), typeof(MotteMultiTenancyModule), typeof(MotteQuickSqlModule), typeof(MotteDataModule))]
 sealed class AuditHttpModule : MotteModule;
 
 /// <summary>A readiness probe that always refuses, so the health endpoint answers 503 like a down dependency would.</summary>

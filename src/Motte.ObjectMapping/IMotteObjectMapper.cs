@@ -4,8 +4,6 @@ namespace Motte.ObjectMapping;
 /// <typeparam name="TSource">The source type.</typeparam>
 /// <typeparam name="TDestination">The destination type.</typeparam>
 public interface IMotteObjectMapper<in TSource, out TDestination>
-    where TSource : notnull
-    where TDestination : notnull
 {
     /// <summary>Creates a destination from the source without validation or persistence side effects.</summary>
     /// <param name="source">The source instance.</param>

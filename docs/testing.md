@@ -25,7 +25,7 @@ dotnet build Motte.slnx -c Release && ./tests/Motte.Core.Tests/bin/Release/net11
 
 | 靶 | 环境变量 | 默认 | 说明 |
 |---|---|---|---|
-| SQLite | 无 | 系统临时目录下的一次性库 | 用例自建自删，覆盖租户隔离、幂等、UoW、Identity 写路径、集成事件事件箱 |
+| SQLite | 无 | 系统临时目录下的一次性库 | 用例自建自删，覆盖租户隔离、幂等、UoW、审计与实体写路径、集成事件事件箱 |
 | Redis | `MOTTE_REDIS_CONNECTION` | `127.0.0.1:6379,defaultDatabase=13` | 只用 13 号库自己的前缀命名空间，`ClearAsync` 不执行 FLUSHDB |
 | RabbitMQ | `MOTTE_RABBITMQ_CONNECTION` | 本仓根 `motte-test.rabbitmq.connection.local.txt` | 缺配置或连不上时真机用例 skip；只创建带 GUID 的临时 exchange/queue 并在结束时删除 |
 
@@ -72,7 +72,7 @@ MOTTE_LIVE_DB=1 ./tests/Motte.Core.Tests/bin/Release/net11.0/Motte.Core.Tests.ex
 ./tests/Motte.Core.Tests/bin/Release/net11.0/Motte.Core.Tests.exe -class Motte.Core.Tests.MotteRabbitMqEventBusTests
 ```
 
-2026-12-19 本机整册：491 条 / 0 失败 / 22 skip（20 条既有 `MOTTE_LIVE_DB` 活库行 + 2 条事件箱活库行；RabbitMQ 真机已配置因而 4 条真机用例实跑）。`MOTTE_LIVE_DB=1` 另跑 `MotteEventBusLiveDbTests` 2 条通过。
+2026-12-19 本机整册：491 条 / 0 失败 / 22 skip（20 条既有 `MOTTE_LIVE_DB` 活库行 + 2 条事件箱活库行；RabbitMQ 真机已配置因而 4 条真机用例实跑）。`MOTTE_LIVE_DB=1` 另跑 `MotteEventBusLiveDbTests` 2 条通过。2026-12-22 新增 `MotteAggregateRootTests`（7 条）后本机整册：450 条 / 428 通过 / 22 skip / 0 失败。2026-12-23 新增 `MotteDddApplicationTests`（6 条）、对象映射更新器用例（2 条）与端点生成器新标记用例（1 条）后本机整册：459 条 / 437 通过 / 22 skip / 0 失败。
 
 
 ## 分析器口径

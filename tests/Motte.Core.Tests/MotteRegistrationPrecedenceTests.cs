@@ -2,7 +2,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Motte.AspNetCore;
 using Motte.AspNetCore.Security;
 using Motte.Authorization;
-using Motte.Identity;
 using Motte.Modularity;
 using Motte.MultiTenancy;
 using Motte.Security;
@@ -47,35 +46,6 @@ public sealed class MotteRegistrationPrecedenceTests
         Assert.Equal("host", scope.ServiceProvider.GetRequiredService<ICurrentUser>().Id);
     }
 
-    [Fact]
-    public void IdentityTakesOverTheEmptyGrantStore()
-    {
-        // Registration order is what is under test, and the real store needs a database, so the claim is
-        // read off the collection rather than from a resolved instance.
-        Assert.Equal(
-            typeof(MottePermissionGrantStore),
-            Descriptor(Compose(static services => { }), typeof(IPermissionGrantStore)).ImplementationType);
-    }
-
-    [Fact]
-    public void HostRegisteredGrantStoreSurvivesIdentity()
-    {
-        Assert.Equal(
-            typeof(RecordingGrantStore),
-            Descriptor(Compose(static services => services.AddScoped<IPermissionGrantStore, RecordingGrantStore>()),
-                typeof(IPermissionGrantStore)).ImplementationType);
-    }
-
-    [Fact]
-    public void HostRegisteredMemberValidatorSurvivesIdentity()
-    {
-        using var provider = Build(static services =>
-            services.AddScoped<ITenantMemberValidator, DenyNothingValidator>());
-        using var scope = provider.CreateScope();
-
-        Assert.IsType<DenyNothingValidator>(scope.ServiceProvider.GetRequiredService<ITenantMemberValidator>());
-    }
-
     static ServiceProvider Build(Action<IServiceCollection> configure)
     {
         return Compose(configure).BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
@@ -107,23 +77,5 @@ public sealed class MotteRegistrationPrecedenceTests
 [DependsOn(
     typeof(MotteAspNetCoreModule),
     typeof(MotteAuthorizationModule),
-    typeof(MotteIdentityModule),
     typeof(MotteMultiTenancyModule))]
 sealed class PrecedenceHostModule : MotteModule;
-
-sealed class RecordingGrantStore : IPermissionGrantStore
-{
-    public ValueTask<IReadOnlyList<PermissionGrantRecord>> FindAsync(
-        PermissionGrantQuery query,
-        CancellationToken cancellationToken)
-        => ValueTask.FromResult<IReadOnlyList<PermissionGrantRecord>>([]);
-}
-
-sealed class DenyNothingValidator : ITenantMemberValidator
-{
-    public ValueTask<bool> IsMemberAsync(
-        string? userId,
-        long tenantId,
-        CancellationToken cancellationToken)
-        => ValueTask.FromResult(true);
-}
