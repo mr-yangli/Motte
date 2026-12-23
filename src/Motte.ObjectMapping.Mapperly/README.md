@@ -1,6 +1,6 @@
 # Motte.ObjectMapping.Mapperly
 
-Compile-time object mapping integration for Motte. The package references Riok.Mapperly and exposes its compile-time attributes and analyzer to consuming projects; it does not add Mapperly runtime assets.
+Compile-time object mapping integration for Motte. The package references Riok.Mapperly and exposes its compile-time attributes and analyzer to consuming projects; it does not add Mapperly runtime assets. It depends on `Motte.AspNetCore.HttpApi.Abstractions`, which carries the `Motte.Generators` analyzer transitively, so a Web host that already references `Motte.AspNetCore` still loads exactly one copy of every generator.
 
 ```csharp
 using Riok.Mapperly.Abstractions;

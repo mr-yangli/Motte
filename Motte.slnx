@@ -12,6 +12,8 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Motte.Core/Motte.Core.csproj" />
+    <Project Path="src/Motte.Localization.Abstractions/Motte.Localization.Abstractions.csproj" />
+    <Project Path="src/Motte.Localization/Motte.Localization.csproj" />
     <Project Path="src/Motte.BlobStoring/Motte.BlobStoring.csproj" />
     <Project Path="src/Motte.BlobStoring.QuickSql/Motte.BlobStoring.QuickSql.csproj" />
     <Project Path="src/Motte.Data/Motte.Data.csproj" />

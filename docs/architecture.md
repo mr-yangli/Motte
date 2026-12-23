@@ -1,6 +1,6 @@
 # Motte 模块化单体框架架构设计
 
-> 状态：架构持续演进；当前已实现 `Motte.Core` 模块骨架、Options 启动校验、基础错误/结果契约、`Motte.AspNetCore` 统一 HTTP envelope/全局异常处理、编译期动态 API endpoint 生成及其验证管线、可选 endpoint JSON 载荷加解密、模块化 OpenAPI/Scalar 集成、当前用户抽象与 correlation id、多租户解析与隔离、缓存抽象（provider 由宿主接入，框架不内置实现）、权限策略/资源授权与显式执行主体、`Motte.Authentication.Jwt` 的身份中立签发/Bearer 校验与 `Motte.Authorization` 的权限授予管理契约（身份模型、口令散列、refresh token 与登录端点由应用层实现）、`Motte.DynamicProxy` 的编译期接口代理与拦截器管线、QuickSql 上的显式工作单元/事务边界、与 UoW 同事务提交的 QuickSql 幂等存储、受控跨租户数据 scope、QuickRedis 共享缓存 provider（跨实例权限失效）、四类记录的审计系统与 `UseMotteAuditLogging()` 中间件、§3.4 的约定注册扫描、以及带覆盖链与敏感掩码的 `Motte.Settings`。其余能力仍待实现。
+> 状态：架构持续演进；当前已实现 `Motte.Core` 模块骨架、Options 启动校验、基础错误/结果契约、`Motte.AspNetCore` 统一 HTTP envelope/全局异常处理、编译期动态 API endpoint 生成及其验证管线、可选 endpoint JSON 载荷加解密、模块化 OpenAPI/Scalar 集成、当前用户抽象与 correlation id、多租户解析与隔离、多语言资源/文化解析与请求文化集成、缓存抽象（provider 由宿主接入，框架不内置实现）、权限策略/资源授权与显式执行主体、`Motte.Authentication.Jwt` 的身份中立签发/Bearer 校验与 `Motte.Authorization` 的权限授予管理契约（身份模型、口令散列、refresh token 与登录端点由应用层实现）、`Motte.DynamicProxy` 的编译期接口代理与拦截器管线、QuickSql 上的显式工作单元/事务边界、与 UoW 同事务提交的 QuickSql 幂等存储、受控跨租户数据 scope、QuickRedis 共享缓存 provider（跨实例权限失效）、四类记录的审计系统与 `UseMotteAuditLogging()` 中间件、§3.4 的约定注册扫描、以及带覆盖链与敏感掩码的 `Motte.Settings`。其余能力仍待实现。
 > 项目名称：Motte；框架模块、程序集和 NuGet 包统一使用 `Motte.*` 前缀。
 > 目标运行时：.NET 11，框架运行时项目以 `net11.0` 为基线。
 
@@ -695,7 +695,7 @@ if (app.Environment.IsDevelopment())
 
 ### 6.6 Localization
 
-`Motte.Localization` 定义命名资源、文化信息、资源查找和 fallback 规则，资源首选随模块程序集内嵌的 JSON 文件；业务模块各自维护资源，公共错误码/验证消息通过共享资源提供。`Motte.AspNetCore` 接入 ASP.NET Core request-localization 管线：
+`Motte.Localization` 定义命名资源、文化信息、资源查找和 fallback 规则，资源首选随模块程序集内嵌的 JSON 文件；业务模块各自维护资源，公共错误码/验证消息通过共享资源提供。`Motte.Localization.Abstractions` 只含契约与选项，`Motte.Localization` 提供内嵌 JSON provider、解析器、字符串本地化与验证/异常消息接入；嵌入资源默认只在约定扫描已解析的引用闭包程序集集合内发现，不额外遍历 `AppDomain`。宿主在模块图里加 `MotteLocalizationModule` 一个引用即可：约定扫描自动挂载 `Motte.AspNetCore` 的请求文化贡献者，无需手写中间件或程序集清单。`Motte.AspNetCore` 接入 ASP.NET Core request-localization 管线：
 
 - 仅允许配置中声明的 culture；根据明确配置的来源（如 `Accept-Language`，可选 cookie）选择文化，无法匹配时按 tenant 默认文化、应用默认文化依次回退。
 - 验证错误和全局异常响应保留稳定的 machine-readable error code，并按当前请求文化生成展示消息；不要让客户端依赖本地化文案判断业务状态。

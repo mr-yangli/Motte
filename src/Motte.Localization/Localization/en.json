@@ -1,0 +1,8 @@
+{
+  "ValidationFailed": "One or more validation errors occurred.",
+  "Validation.Invalid": "The value is invalid.",
+  "InternalServerError": "An unexpected error occurred.",
+  "PayloadTooLarge": "The request body exceeds the allowed size.",
+  "UnsupportedMediaType": "The request content type is not supported.",
+  "RequestRejected": "The request could not be processed."
+}

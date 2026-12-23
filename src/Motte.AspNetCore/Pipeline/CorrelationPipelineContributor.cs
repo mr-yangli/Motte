@@ -20,7 +20,8 @@ namespace Motte.AspNetCore;
 /// relying on the header set here, which the exception handler clears before that point.
 /// </para>
 /// </remarks>
-public sealed class CorrelationPipelineContributor : IMottePipelineContributor
+public sealed class CorrelationPipelineContributor :
+    IMottePipelineContributor
 {
     /// <summary>Header the caller may supply and the response always echoes.</summary>
     public const string HeaderName = "X-Correlation-Id";
@@ -29,7 +30,9 @@ public sealed class CorrelationPipelineContributor : IMottePipelineContributor
     public int Order => MottePipelineOrder.Correlation;
 
     /// <inheritdoc />
-    public void Configure(MottePipelineContext context)
+    public void Configure(
+        MottePipelineContext context
+    )
     {
         ArgumentNullException.ThrowIfNull(context);
         if (!context.IsEnabled(context.Options.UseCorrelation, typeof(IMotteCorrelationIdProvider)))
@@ -37,30 +40,38 @@ public sealed class CorrelationPipelineContributor : IMottePipelineContributor
             return;
         }
 
-        context.Application.Use(next => async httpContext =>
-        {
-            var provider = httpContext.RequestServices.GetService<IMotteCorrelationIdProvider>();
-            if (provider is null)
+        context.Application.Use(next =>
+            async httpContext =>
             {
-                await next(httpContext);
-                return;
-            }
+                var provider =
+                    httpContext.RequestServices.GetService<IMotteCorrelationIdProvider>();
+                if (provider is null)
+                {
+                    await next(httpContext);
+                    return;
+                }
 
-            // A malformed header must not be able to inject a control character into a response header.
-            var offered = httpContext.Request.Headers[HeaderName];
-            var incoming = offered.Count == 0 ? null : offered.ToString();
-            if (incoming is not null
-                && (incoming.Length > 128 || incoming.Any(static character => character is '\r' or '\n' or '\0')))
-            {
-                incoming = null;
-            }
+                // A malformed header must not be able to inject a control character into a response header.
+                var offered = httpContext.Request.Headers[HeaderName];
+                var incoming = offered.Count == 0 ? null : offered.ToString();
+                if (
+                    incoming is not null
+                    && (
+                        incoming.Length > 128
+                        || incoming.Any(static character => character is '\r' or '\n' or '\0')
+                    )
+                )
+                {
+                    incoming = null;
+                }
 
-            using (provider.Change(incoming))
-            {
-                // Set before the body, because headers cannot be added once the response has started.
-                httpContext.Response.Headers[HeaderName] = provider.CorrelationId;
-                await next(httpContext);
+                using (provider.Change(incoming))
+                {
+                    // Set before the body, because headers cannot be added once the response has started.
+                    httpContext.Response.Headers[HeaderName] = provider.CorrelationId;
+                    await next(httpContext);
+                }
             }
-        });
+        );
     }
 }

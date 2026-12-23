@@ -27,6 +27,12 @@ public static class MottePipelineOrder
     /// <summary>Tenant resolution: reads the tenant claim and needs the verified principal.</summary>
     public const int TenantResolution = 200;
 
+    /// <summary>
+    /// Request localization: runs after tenant resolution so a tenant default culture can be applied, and
+    /// before authorization so refusals and validation envelopes use the request's culture.
+    /// </summary>
+    public const int Localization = 250;
+
     /// <summary>Authorization: refuses a request before it costs a rate-limit slot or an audit row.</summary>
     public const int Authorization = 300;
 

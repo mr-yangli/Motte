@@ -52,6 +52,24 @@ public sealed class MotteAspNetCoreOptions
     public bool? UseTenantResolution { get; set; }
 
     /// <summary>
+    /// Gets or sets whether the request's culture is resolved and applied. Null uses it whenever a
+    /// localization service is registered.
+    /// </summary>
+    public bool? UseLocalization { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether <c>Accept-Language</c> is a request culture source. Off by default: a source
+    /// must be configured explicitly, and values outside the configured supported cultures are ignored.
+    /// </summary>
+    public bool UseAcceptLanguageHeader { get; set; }
+
+    /// <summary>
+    /// Gets or sets the cookie name carrying a request culture candidate, or <see langword="null"/> to
+    /// leave cookies out as a source. A cookie is tried before <c>Accept-Language</c>.
+    /// </summary>
+    public string? CultureCookieName { get; set; }
+
+    /// <summary>
     /// Gets or sets whether the authorization middleware runs. Null uses it whenever authorization services
     /// are registered, which every ASP.NET Core host has.
     /// </summary>

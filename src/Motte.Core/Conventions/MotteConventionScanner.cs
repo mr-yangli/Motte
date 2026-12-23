@@ -44,6 +44,7 @@ public static class MotteConventionScanner
         var assemblies = discovery.Assemblies is { } replacement
             ? [.. replacement]
             : ResolveScanSet(rootAssembly, discovery);
+        report.Assemblies = assemblies;
         report.ScannedAssemblies = [.. assemblies.Select(static assembly => assembly.GetName().Name ?? assembly.FullName ?? "?")];
 
         // Registration order is resolution priority for a collection, so candidates are collected first and

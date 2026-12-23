@@ -68,6 +68,7 @@ public static class MottePipelineApplicationBuilderExtensions
                 new CorrelationPipelineContributor(),
                 new AuthenticationPipelineContributor(),
                 new TenantResolutionPipelineContributor(),
+                new LocalizationPipelineContributor(),
                 new AuthorizationPipelineContributor(),
                 new RateLimitingPipelineContributor(),
                 new IdempotencyPipelineContributor(),

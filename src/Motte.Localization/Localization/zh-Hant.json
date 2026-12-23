@@ -1,0 +1,8 @@
+{
+  "ValidationFailed": "輸入包含無效內容，驗證失敗。",
+  "Validation.Invalid": "該值無效。",
+  "InternalServerError": "發生未預期的錯誤。",
+  "PayloadTooLarge": "請求本文超過允許的大小。",
+  "UnsupportedMediaType": "不支援請求的內容類型。",
+  "RequestRejected": "無法處理該請求。"
+}

@@ -1,0 +1,6 @@
+{
+  "Greeting": "Hello",
+  "Order": {
+    "NotFound": "Order not found."
+  }
+}

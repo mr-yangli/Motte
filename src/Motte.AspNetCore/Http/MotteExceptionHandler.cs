@@ -1,7 +1,9 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Motte.Authorization;
+using Motte.Localization;
 using Motte.Validation;
 
 namespace Motte.AspNetCore.Http;
@@ -22,12 +24,18 @@ public sealed class MotteExceptionHandler(ILogger<MotteExceptionHandler> logger)
 
         if (exception is MotteValidationException validationException)
         {
+            var errors = validationException.Errors
+                .Select(error => new MotteValidationError(
+                    error.MemberName,
+                    error.Code,
+                    Localize(httpContext, error.Code, error.Message)))
+                .ToArray();
             await MotteApiResponseWriter.WriteFailureAsync(
                 httpContext,
                 StatusCodes.Status400BadRequest,
                 MotteValidationException.ErrorCode,
-                MotteValidationException.PublicMessage,
-                validationException.Errors,
+                Localize(httpContext, MotteValidationException.ErrorCode, MotteValidationException.PublicMessage),
+                errors,
                 cancellationToken);
             return true;
         }
@@ -40,7 +48,7 @@ public sealed class MotteExceptionHandler(ILogger<MotteExceptionHandler> logger)
                 httpContext,
                 StatusCodes.Status403Forbidden,
                 forbidden.Code,
-                forbidden.Message,
+                Localize(httpContext, forbidden.Code, forbidden.Message),
                 cancellationToken: cancellationToken);
             return true;
         }
@@ -60,7 +68,7 @@ public sealed class MotteExceptionHandler(ILogger<MotteExceptionHandler> logger)
                 httpContext,
                 httpException.StatusCode,
                 httpException.Code,
-                httpException.PublicMessage,
+                Localize(httpContext, httpException.Code, httpException.PublicMessage),
                 cancellationToken: cancellationToken);
             return true;
         }
@@ -81,7 +89,7 @@ public sealed class MotteExceptionHandler(ILogger<MotteExceptionHandler> logger)
                 httpContext,
                 badRequest.StatusCode,
                 code,
-                message,
+                Localize(httpContext, code, message),
                 cancellationToken: cancellationToken);
             return true;
         }
@@ -95,8 +103,20 @@ public sealed class MotteExceptionHandler(ILogger<MotteExceptionHandler> logger)
             httpContext,
             StatusCodes.Status500InternalServerError,
             "InternalServerError",
-            "An unexpected error occurred.",
+            Localize(httpContext, "InternalServerError", "An unexpected error occurred."),
             cancellationToken: cancellationToken);
         return true;
+    }
+
+    static string Localize(HttpContext httpContext, string key, string fallback)
+    {
+        var localizer = httpContext.RequestServices?.GetService<IMotteStringLocalizer>();
+        if (localizer is null)
+        {
+            return fallback;
+        }
+
+        var localized = localizer.GetString(key);
+        return localized.ResourceNotFound ? fallback : localized.Value;
     }
 }

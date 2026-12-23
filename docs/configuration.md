@@ -29,6 +29,7 @@
 | `Motte:Caching:Redis` | `MotteRedisCachingOptions` | `Motte.Caching.QuickRedis` |
 | `Motte:Idempotency:Redis` | `MotteRedisIdempotencyOptions` | `Motte.Idempotency.QuickRedis` |
 | `Motte:BlobStoring` | `MotteBlobStoringOptions` | `Motte.BlobStoring` |
+| `Motte:Localization` | `MotteLocalizationOptions` | `Motte.Localization` |
 
 `Motte:Settings:Options` 是显式覆盖推导的结果——`Motte:Settings` 那一层留给设置覆盖链的"部署级"取值，两者不能混用（见 §设置）。
 
@@ -46,6 +47,9 @@
 | `UseAuthentication` | `null` | 有默认认证 scheme 时才跑 |
 | `UseTenantResolution` | `null` | 注册了租户解析贡献者时才跑 |
 | `UseAuthorization` | `null` | 注册了授权服务时才跑 |
+| `UseLocalization` | `null` | 注册了本地化服务时才跑 |
+| `UseAcceptLanguageHeader` | `false` | 是否接受 `Accept-Language` 作为请求文化来源 |
+| `CultureCookieName` | `null` | 承载请求文化候选的 cookie 名；先于 `Accept-Language` 尝试 |
 | `UseRateLimiter` | `null` | 宿主注册过 Motte 限流策略时才跑 |
 | `UseAuditLogging` | `null` | 注册了审计写入器时才跑 |
 | `UseIdempotency` | `null` | 注册了幂等存储时才跑 |
@@ -65,6 +69,16 @@
 | `UnitOfWorkEnabled` | `true` | 生成的端点默认进工作单元 |
 | `TransactionBehavior` | `Auto` | 哪些端点开事务，默认只写操作 |
 | `IsolationLevel` | `Unspecified` | 命名级别是要求而不是提示，存储不支持就直接拒开事务（§9.3） |
+
+## Motte:Localization —— 多语言
+
+| 键 | 默认 | 说明 |
+| --- | --- | --- |
+| `DefaultCulture` | `zh-Hans` | 请求来源与租户默认都未匹配时使用的文化；必须列在 `SupportedCultures` 中 |
+| `SupportedCultures` | `zh-Hans`、`zh-Hant`、`en` | 唯一接受的闭集；配置了子项就替换默认列表，不可有空白、重复或无效文化名 |
+| `TenantDefaultCultures:<租户键>` | 空 | 按租户键（不区分大小写）指定默认文化；文化必须列在 `SupportedCultures` 中 |
+
+资源文件以 `<根命名空间>.Localization.<文化>.json` 内嵌在模块程序集里；约定扫描解析出的程序集集合是默认发现范围。请求文化只来自显式启用的来源（`Motte:AspNetCore:CultureCookieName` 与 `UseAcceptLanguageHeader`），未匹配时依次回退租户默认与应用默认。
 
 ## Motte:QuickSql —— 数据访问
 

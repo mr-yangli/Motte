@@ -15,5 +15,6 @@
     <ProjectReference Include="..\Motte.Idempotency\Motte.Idempotency.csproj" />
     <ProjectReference Include="..\Motte.Uow\Motte.Uow.csproj" />
     <ProjectReference Include="..\Motte.Validation\Motte.Validation.csproj" />
+    <ProjectReference Include="..\Motte.Localization.Abstractions\Motte.Localization.Abstractions.csproj" />
   </ItemGroup>
 </Project>

@@ -22,11 +22,12 @@ dotnet add package Motte.Authentication.Jwt
 dotnet add package Motte.QuickSql          # 持久层约定与工作单元
 dotnet add package Motte.AuditLogging
 dotnet add package Motte.Settings.QuickSql
+dotnet add package Motte.Localization
 dotnet add package Motte.Caching.QuickRedis # 缓存 provider：由宿主选择
 dotnet add package QuickSql.Providers.PostgreSql  # 数据库驱动由应用侧自装
 ```
 
-包名与命名空间同名，都是一个词：装 `Motte.Authentication.Jwt`，写 `using Motte.Authentication.Jwt;`。例外是 `Motte.Core`——它的类型在 `Motte.Modularity` / `Motte.Options` / `Motte.Results` / `Motte.Conventions` / `Motte.Id` 下；DDD 分层包按层命名空间组织：`Motte.Ddd.Domain[.Shared]` 在 `Motte.Domain.*`，`Motte.Ddd.Application[.Contracts]` 在 `Motte.Application.*`（§4.1 把内核按能力命名空间定为约定）。1.0.0 曾上架二十七颗 `Motte.*`；1.2.0 移除 `Motte.Identity`，1.3.0 新增 `Motte.Ddd.Domain`，1.4.0 新增 `Motte.Ddd.Domain.Shared`、`Motte.Ddd.Application.Contracts`、`Motte.Ddd.Application`，1.5.0 新增 `Motte.AspNetCore.HttpApi.Abstractions`，1.5.3 新增 `Motte.Idempotency.QuickRedis`（当前三十七颗），发包口径与实测教训见 [`docs/architecture.md` §4.2](docs/architecture.md)。
+包名与命名空间同名，都是一个词：装 `Motte.Authentication.Jwt`，写 `using Motte.Authentication.Jwt;`。例外是 `Motte.Core`——它的类型在 `Motte.Modularity` / `Motte.Options` / `Motte.Results` / `Motte.Conventions` / `Motte.Id` 下；DDD 分层包按层命名空间组织：`Motte.Ddd.Domain[.Shared]` 在 `Motte.Domain.*`，`Motte.Ddd.Application[.Contracts]` 在 `Motte.Application.*`（§4.1 把内核按能力命名空间定为约定）。1.0.0 曾上架二十七颗 `Motte.*`；1.2.0 移除 `Motte.Identity`，1.3.0 新增 `Motte.Ddd.Domain`，1.4.0 新增 `Motte.Ddd.Domain.Shared`、`Motte.Ddd.Application.Contracts`、`Motte.Ddd.Application`，1.5.0 新增 `Motte.AspNetCore.HttpApi.Abstractions`，1.5.3 新增 `Motte.Idempotency.QuickRedis`，1.5.4 新增 `Motte.Localization` 与 `Motte.Localization.Abstractions`（当前三十九颗），发包口径与实测教训见 [`docs/architecture.md` §4.2](docs/architecture.md)。
 名字改过一次是不得已——nuget.org 把 `Atrium.*` 整批 ID 预留了（页面 404、搜索无同名包，推送仍得 409
 “The package ID is reserved”），而”查得到空位”在画廊上并不等于”允许你用”，只能推一颗才知道。更早的 `Spark.*`
 同样因为被占用而放弃。所以现在的口径是：一个词，包名 = 命名空间 = 仓库名。
@@ -99,6 +100,7 @@ app.Run();
 | `Motte.DynamicProxy` | `[MotteProxy]` 编译期接口代理、`IMotteProxyInterceptor` 与 `MotteProxyInvocation`；拦截器由宿主显式注册与排序；独立代理生成器 `Motte.DynamicProxy.Generators` 随本包分发 |
 | `Motte.BlobStoring[.QuickSql]` | 对象存储：服务端生成 key、按元数据行裁决授权、provider 能力声明；本地 provider 离线可用，MinIO / OSS 待活靶（[object-storage.md](docs/object-storage.md)） |
 | `Motte.Validation` / `Motte.ObjectMapping[.Mapperly]` | DataAnnotations 与自定义校验器；显式映射/就地更新契约（`IMotteObjectMapper`/`IMotteObjectUpdater`）与源生成映射 |
+| `Motte.Localization[.Abstractions]` | 命名资源（模块内嵌 JSON）、文化解析与回退、当前执行流文化、请求文化中间件贡献者与本地化错误消息 |
 
 ## 已知的边界
 

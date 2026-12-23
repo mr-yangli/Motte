@@ -11,5 +11,6 @@ public interface IMotteValidator<in T>
     /// <returns>The validation errors, or an empty list when the instance is valid.</returns>
     ValueTask<IReadOnlyList<MotteValidationError>> ValidateAsync(
         T instance,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default
+    );
 }

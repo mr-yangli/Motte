@@ -22,6 +22,8 @@
     <ProjectReference Include="..\..\src\Motte.Ddd.Application.Contracts\Motte.Ddd.Application.Contracts.csproj" />
     <ProjectReference Include="..\..\src\Motte.Ddd.Application\Motte.Ddd.Application.csproj" />
     <ProjectReference Include="..\..\src\Motte.Validation\Motte.Validation.csproj" />
+    <ProjectReference Include="..\..\src\Motte.Localization.Abstractions\Motte.Localization.Abstractions.csproj" />
+    <ProjectReference Include="..\..\src\Motte.Localization\Motte.Localization.csproj" />
     <ProjectReference Include="..\..\src\Motte.ObjectMapping\Motte.ObjectMapping.csproj" />
     <ProjectReference Include="..\..\src\Motte.ObjectMapping.Mapperly\Motte.ObjectMapping.Mapperly.csproj" />
     <ProjectReference Include="..\..\src\Motte.AspNetCore\Motte.AspNetCore.csproj" />
@@ -57,6 +59,8 @@
   <ItemGroup>
     <!-- One embedded SQL history, so the migration runner is tested against the real packaging path. -->
     <EmbeddedResource Include="Migrations\**\*.sql" />
+    <EmbeddedResource Include="Resources\Orders.en.json" LogicalName="Orders.Localization.en.json" WithCulture="false" />
+    <EmbeddedResource Include="Resources\Orders.zh-Hans.json" LogicalName="Orders.Localization.zh-Hans.json" WithCulture="false" />
   </ItemGroup>
 
   <ItemGroup>

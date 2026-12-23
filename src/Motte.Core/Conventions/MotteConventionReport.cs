@@ -1,3 +1,4 @@
+using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Motte.Conventions;
@@ -15,6 +16,9 @@ public sealed class MotteConventionReport
 
     /// <summary>Every service the scan added, in registration order.</summary>
     public IReadOnlyList<MotteConventionRegistration> Registrations => _registrations;
+
+    /// <summary>Assemblies the scan actually read, in resolved order.</summary>
+    public IReadOnlyList<Assembly> Assemblies { get; internal set; } = [];
 
     /// <summary>Assemblies the scan actually read.</summary>
     public IReadOnlyList<string> ScannedAssemblies { get; internal set; } = [];

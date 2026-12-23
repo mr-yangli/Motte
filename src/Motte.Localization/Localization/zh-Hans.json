@@ -1,0 +1,8 @@
+{
+  "ValidationFailed": "输入包含无效内容，验证失败。",
+  "Validation.Invalid": "该值无效。",
+  "InternalServerError": "发生意外错误。",
+  "PayloadTooLarge": "请求正文超过允许的大小。",
+  "UnsupportedMediaType": "不支持请求的内容类型。",
+  "RequestRejected": "无法处理该请求。"
+}

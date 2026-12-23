@@ -1,0 +1,6 @@
+{
+  "Greeting": "你好",
+  "Order": {
+    "NotFound": "未找到订单。"
+  }
+}

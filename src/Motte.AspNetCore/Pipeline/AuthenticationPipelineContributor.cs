@@ -13,17 +13,27 @@ namespace Motte.AspNetCore;
 /// claim, authorization trusts the subject, and audit rows name an actor. It is skipped only when the host
 /// registered no scheme at all, because the middleware would then have nothing to run.
 /// </remarks>
-public sealed class AuthenticationPipelineContributor : IMottePipelineContributor
+public sealed class AuthenticationPipelineContributor :
+    IMottePipelineContributor
 {
     /// <inheritdoc />
     public int Order => MottePipelineOrder.Authentication;
 
     /// <inheritdoc />
-    public void Configure(MottePipelineContext context)
+    public void Configure(
+        MottePipelineContext context
+    )
     {
         ArgumentNullException.ThrowIfNull(context);
-        if (context.IsEnabled(context.Options.UseAuthentication, typeof(IAuthenticationSchemeProvider))
-            && context.Services.GetRequiredService<IOptions<AuthenticationOptions>>().Value.Schemes.Any())
+        if (
+            context.IsEnabled(
+                context.Options.UseAuthentication,
+                typeof(IAuthenticationSchemeProvider)
+            )
+            && context
+                .Services.GetRequiredService<IOptions<AuthenticationOptions>>()
+                .Value.Schemes.Any()
+        )
         {
             context.Application.UseAuthentication();
         }

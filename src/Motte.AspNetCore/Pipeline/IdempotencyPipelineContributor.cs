@@ -1,6 +1,4 @@
-using Motte.AspNetCore.Idempotency;
 using Motte.Idempotency;
-using Microsoft.AspNetCore.Builder;
 
 namespace Motte.AspNetCore;
 
@@ -12,13 +10,16 @@ namespace Motte.AspNetCore;
 /// kind of second line that is forgotten until an endpoint replays nothing. The middleware itself ignores
 /// every endpoint not marked idempotent.
 /// </remarks>
-public sealed class IdempotencyPipelineContributor : IMottePipelineContributor
+public sealed class IdempotencyPipelineContributor :
+    IMottePipelineContributor
 {
     /// <inheritdoc />
     public int Order => MottePipelineOrder.Idempotency;
 
     /// <inheritdoc />
-    public void Configure(MottePipelineContext context)
+    public void Configure(
+        MottePipelineContext context
+    )
     {
         ArgumentNullException.ThrowIfNull(context);
         if (context.IsEnabled(context.Options.UseIdempotency, typeof(IMotteIdempotencyStore)))

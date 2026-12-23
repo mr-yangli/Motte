@@ -33,7 +33,8 @@ public static class MotteValueValidator
         object? value,
         IReadOnlyList<ValidationAttribute> attributes,
         string parameterName,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(parameterName);
         ArgumentNullException.ThrowIfNull(attributes);
@@ -63,19 +64,27 @@ public static class MotteValueValidator
         foreach (var result in results)
         {
             var message = result.ErrorMessage ?? "The value is invalid.";
-            var memberNames = result.MemberNames
-                .Where(static name => !string.IsNullOrWhiteSpace(name))
+            var memberNames = result
+                .MemberNames.Where(static name => !string.IsNullOrWhiteSpace(name))
                 .ToArray();
 
             if (memberNames.Length == 0)
             {
-                errors.Add(new MotteValidationError(parameterName, MotteValidationError.DefaultCode, message));
+                errors.Add(
+                    new MotteValidationError(
+                        parameterName,
+                        MotteValidationError.DefaultCode,
+                        message
+                    )
+                );
                 continue;
             }
 
             foreach (var memberName in memberNames)
             {
-                errors.Add(new MotteValidationError(memberName, MotteValidationError.DefaultCode, message));
+                errors.Add(
+                    new MotteValidationError(memberName, MotteValidationError.DefaultCode, message)
+                );
             }
         }
 
