@@ -10,6 +10,12 @@ namespace Motte.Domain.Entities;
 /// </remarks>
 public abstract class Entity : Motte.Data.IEntity
 {
+    /// <summary>Creates an entity and attaches the ambient tenant when it implements <see cref="Motte.Data.ITenantEntity"/>.</summary>
+    protected Entity()
+    {
+        EntityHelper.TrySetTenantId(this);
+    }
+
     /// <summary>Returns the key values that identify this entity.</summary>
     public abstract object?[] GetKeys();
 

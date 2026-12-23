@@ -5,18 +5,13 @@ public sealed class EtoMappingDictionaryItem
 {
     /// <summary>Creates a mapping item.</summary>
     /// <param name="etoType">The event transfer object type.</param>
-    /// <param name="objectMappingContextType">Optional object mapping context type used to resolve the mapper.</param>
-    public EtoMappingDictionaryItem(Type etoType, Type? objectMappingContextType = null)
+    public EtoMappingDictionaryItem(Type etoType)
     {
         ArgumentNullException.ThrowIfNull(etoType);
 
         EtoType = etoType;
-        ObjectMappingContextType = objectMappingContextType;
     }
 
     /// <summary>Gets the event transfer object type.</summary>
     public Type EtoType { get; }
-
-    /// <summary>Gets the optional object mapping context type.</summary>
-    public Type? ObjectMappingContextType { get; }
 }

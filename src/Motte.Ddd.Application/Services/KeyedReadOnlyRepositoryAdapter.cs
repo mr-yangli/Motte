@@ -1,6 +1,6 @@
 using System.Linq.Expressions;
 using Motte.Data;
-using Motte.QuickSql;
+using Motte.Domain.Repositories;
 using QuickSql;
 using QuickSql.Query;
 

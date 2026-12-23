@@ -25,6 +25,7 @@
     <ProjectReference Include="..\..\src\Motte.ObjectMapping\Motte.ObjectMapping.csproj" />
     <ProjectReference Include="..\..\src\Motte.ObjectMapping.Mapperly\Motte.ObjectMapping.Mapperly.csproj" />
     <ProjectReference Include="..\..\src\Motte.AspNetCore\Motte.AspNetCore.csproj" />
+    <ProjectReference Include="..\..\src\Motte.AspNetCore.HttpApi.Abstractions\Motte.AspNetCore.HttpApi.Abstractions.csproj" />
     <ProjectReference Include="..\..\src\Motte.AspNetCore.AuditLogging\Motte.AspNetCore.AuditLogging.csproj" />
     <ProjectReference Include="..\..\src\Motte.AspNetCore.Crypto\Motte.AspNetCore.Crypto.csproj" />
     <ProjectReference Include="..\..\src\Motte.AspNetCore.Scalar\Motte.AspNetCore.Scalar.csproj" />

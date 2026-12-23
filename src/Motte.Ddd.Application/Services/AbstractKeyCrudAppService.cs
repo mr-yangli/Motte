@@ -1,7 +1,7 @@
 using Motte.Application.Dtos;
 using Motte.Data;
 using Motte.Domain.Entities;
-using Motte.QuickSql;
+using Motte.Domain.Repositories;
 
 namespace Motte.Application.Services;
 

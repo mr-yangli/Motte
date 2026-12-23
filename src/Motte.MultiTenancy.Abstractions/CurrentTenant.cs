@@ -5,6 +5,8 @@ internal sealed class CurrentTenant : ICurrentTenant
 {
     static readonly AsyncLocal<TenantInfo?> FlowTenant = new();
 
+    internal static long? AmbientId => FlowTenant.Value?.Id;
+
     public TenantInfo? Tenant => FlowTenant.Value;
 
     public bool IsAvailable => FlowTenant.Value is not null;

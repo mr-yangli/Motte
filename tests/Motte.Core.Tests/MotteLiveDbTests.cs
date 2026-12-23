@@ -3,6 +3,7 @@ using QuickSql;
 using QuickSql.Schema;
 using Motte.Idempotency.QuickSql;
 using Motte.Data;
+using Motte.Domain.Repositories;
 using Motte.Modularity;
 using Motte.MultiTenancy;
 using Motte.QuickSql;

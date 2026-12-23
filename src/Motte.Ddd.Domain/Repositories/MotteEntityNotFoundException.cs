@@ -1,4 +1,4 @@
-namespace Motte.QuickSql;
+namespace Motte.Domain.Repositories;
 
 /// <summary>
 /// A read that required an entity found nothing.

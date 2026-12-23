@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using QuickSql;
 using Motte.Conventions;
 using Motte.Data;
+using Motte.Domain.Repositories;
 
 namespace Motte.QuickSql;
 

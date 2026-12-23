@@ -1,6 +1,6 @@
 using Motte.Data;
 
-namespace Motte.QuickSql;
+namespace Motte.Domain.Repositories;
 
 /// <summary>
 /// Reads and writes an entity without the call site naming its key type.

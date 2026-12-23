@@ -9,7 +9,7 @@ namespace Motte.AspNetCore.HttpApi;
 /// An enum of its own rather than <see cref="System.Data.IsolationLevel"/>: that type has no member for
 /// "the host did not choose", and its numeric zero is not a valid level, so it cannot express the default
 /// state an attribute argument needs. The values below match <c>System.Data.IsolationLevel</c> so the
-/// mapping in <see cref="MotteUnitOfWorkEndpointFilter"/> stays a plain cast.
+/// mapping in the HTTP unit-of-work endpoint filter stays a plain cast.
 /// </para>
 /// <para>
 /// Databases honor these differently — SQLite runs serialized regardless — so the framework records what was

@@ -1,4 +1,4 @@
-namespace Motte.QuickSql;
+namespace Motte.Domain.Repositories;
 using Motte.Data;
 
 /// <summary>

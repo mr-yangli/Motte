@@ -1,9 +1,7 @@
-using Motte.Options;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.DependencyInjection;
-using Motte.AspNetCore;
-using Motte.AspNetCore.Scalar.DependencyInjection;
 using Motte.Modularity;
+using Motte.Options;
 using Motte.Security;
 
 namespace Motte.Authentication.Jwt;
@@ -17,7 +15,7 @@ namespace Motte.Authentication.Jwt;
 /// lifetimes, and signing keys are read from <c>Motte:Jwt</c>; the key material itself belongs in a
 /// protected source such as user secrets or a secret store, never in a committed file.
 /// </remarks>
-[DependsOn(typeof(MotteAspNetCoreModule), typeof(MotteSecurityModule))]
+[DependsOn(typeof(MotteSecurityModule))]
 public sealed class MotteAuthenticationJwtModule : MotteModule
 {
     /// <inheritdoc />
@@ -38,9 +36,6 @@ public sealed class MotteAuthenticationJwtModule : MotteModule
                 target.IncludeErrorDetails = false;
                 target.SaveToken = true;
             });
-
-        // The documented security scheme must match what this module actually validates.
-        services.AddMotteOpenApiDocumentTransformer<MotteJwtOpenApiSecurityScheme>();
 
         // The scheme must exist for the options configuration above to be applied by the handler.
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();

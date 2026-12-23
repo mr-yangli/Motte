@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using QuickSql;
 using QuickSql.Aop;
+using QuickSql.Metadata;
 using Motte.Data;
 using Motte.MultiTenancy;
 using Motte.Security;
@@ -48,6 +49,11 @@ internal static class MotteQuickSqlConventions
                 entity => entity.IsDeleted,
                 entity => entity.DeletedAt,
                 () => conventions.Clock.GetUtcNow().UtcDateTime);
+
+            if (options.ApplyAuditFields && conventions.User is not null)
+            {
+                orm.Aop.SoftDeleteValues += args => OnSoftDeleteValues(args, orm, conventions);
+            }
         }
 
         if (options.ApplyAuditFields || options.RejectForeignTenantWrites)
@@ -103,6 +109,10 @@ internal static class MotteQuickSqlConventions
             {
                 args.SetValue(conventions.User?.Id);
             }
+            else if (name == MotteWriteConventions.CreatorNameMember && args.CurrentValue is null)
+            {
+                args.SetValue(conventions.User?.UserName);
+            }
 
             return;
         }
@@ -115,6 +125,30 @@ internal static class MotteQuickSqlConventions
         {
             args.SetValue(conventions.User?.Id);
         }
+        else if (name == MotteWriteConventions.ModifierNameMember)
+        {
+            args.SetValue(conventions.User?.UserName);
+        }
+    }
+
+    static void OnSoftDeleteValues(SoftDeleteValuesEvent args, QuickSqlOrm orm, MotteWriteConventions conventions)
+    {
+        if (args.Entity is not IHasDeleterName deleterName)
+        {
+            return;
+        }
+
+        // The soft-delete rewrite fixes its SET list before the entity reaches the delete engine, so the
+        // deleter name has to travel through the extra-values hook rather than through the entity property.
+        var contract = orm.Schemas.Contract(args.Entity.GetType());
+        var column = contract.Columns.FirstOrDefault(static column => column.MemberName == MotteWriteConventions.DeleterNameMember);
+        if (column is null)
+        {
+            return;
+        }
+
+        deleterName.DeleterName = conventions.User?.UserName;
+        args.ExtraValues.Add(new KeyValuePair<ColumnContract, object?>(column, deleterName.DeleterName));
     }
 
     static void OnEntityWritten(object entity, string operation, MotteWriteConventions conventions)

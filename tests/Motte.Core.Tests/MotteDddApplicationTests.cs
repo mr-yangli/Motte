@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using QuickSql;
 using QuickSql.Query;
 using QuickSql.Schema;
@@ -9,13 +10,18 @@ using Motte.Application.Dtos;
 using Motte.Application.Services;
 using Motte.Authorization;
 using Motte.Data;
+using Motte.Domain.Repositories;
 using Motte.Domain.Entities.Events.Distributed;
 using Motte.Domain.Entities.Auditing;
+using Motte.Domain.Services;
 using Motte.EventBus;
+using Motte.Id;
 using Motte.Modularity;
+using Motte.MultiTenancy;
 using Motte.ObjectMapping;
 using Motte.ObjectMapping.DependencyInjection;
 using Motte.QuickSql;
+using Motte.Security;
 using Motte.Uow;
 using Xunit;
 
@@ -53,6 +59,12 @@ public sealed class MotteDddApplicationTests : IDisposable
             MotteEventJson.DeserializePayload(json, typeof(EntityCreatedEto<TestEntityEto>)));
         Assert.Equal(42, restored.Entity.Id);
         Assert.Equal("item", restored.Entity.Name);
+
+        var eventName = MotteIntegrationEventName.For<EntityCreatedEto<TestEntityEto>>();
+        Assert.Equal(
+            "Motte.Domain.Entities.Events.Distributed.EntityCreatedEto`1[Motte.Core.Tests.TestEntityEto]",
+            eventName);
+        Assert.DoesNotContain("Version=", eventName, StringComparison.Ordinal);
 
         var hostEvent = new EntityUpdatedEto<EntityEto>(new EntityEto("Demo.Item", "1"));
         Assert.False(hostEvent.IsMultiTenant(out long? hostTenant));
@@ -113,6 +125,14 @@ public sealed class MotteDddApplicationTests : IDisposable
         var detail = await service.GetAsync(secondId);
         Assert.Equal("alpha", detail.Title);
         Assert.NotEqual(default, detail.CreationTime);
+        Assert.Equal("u1", detail.CreatorId);
+        using (var stored = provider.CreateScope())
+        {
+            var row = (await stored.ServiceProvider.GetRequiredService<ApplicationDbContext>()
+                .Items.Where(item => item.Id == secondId)
+                .ToListAsync(TestContext.Current.CancellationToken)).Single();
+            Assert.Equal("tester", row.CreatorName);
+        }
 
         var page = await service.GetAsync(new PagedAndSortedRequestInput
         {
@@ -131,8 +151,18 @@ public sealed class MotteDddApplicationTests : IDisposable
         Assert.Equal("alpha-updated", updated.Title);
         Assert.Equal("changed", updated.Note);
         Assert.NotNull(updated.ModificationTime);
+        using (var stored = provider.CreateScope())
+        {
+            var row = (await stored.ServiceProvider.GetRequiredService<ApplicationDbContext>()
+                .Items.Where(item => item.Id == secondId)
+                .ToListAsync(TestContext.Current.CancellationToken)).Single();
+            Assert.Equal("tester", row.ModifierName);
+        }
 
         await service.DeleteAsync(firstId);
+        var deletedNames = await scope.ServiceProvider.GetRequiredService<QuickSqlOrm>()
+            .Ado.QueryAsync<string>($"SELECT DeleterName AS Value FROM DddTestItem WHERE Id = {firstId}");
+        Assert.Equal("tester", deletedNames.Single());
         var remaining = await service.GetAsync(new PagedAndSortedRequestInput
         {
             PageIndex = 1,
@@ -184,6 +214,39 @@ public sealed class MotteDddApplicationTests : IDisposable
     }
 
     [Fact]
+    public async Task EntityConstructorCapturesTheAmbientTenant()
+    {
+        using var provider = await BuildProviderAsync();
+        using var scope = provider.CreateScope();
+        using (scope.ServiceProvider.GetRequiredService<ICurrentTenant>().Change(new TenantInfo(42, "t", "Tenant")))
+        {
+            Assert.Equal(42, CurrentTenantAccessor.CurrentId);
+            Assert.Equal(42, new TestItem { Id = 1, Title = "scoped" }.TenantId);
+            Assert.Equal(9, new FixedTenantItem().TenantId);
+        }
+
+        Assert.Null(CurrentTenantAccessor.CurrentId);
+        Assert.Null(new TestItem { Id = 2, Title = "host" }.TenantId);
+        Assert.Equal(9, new FixedTenantItem().TenantId);
+    }
+
+    [Fact]
+    public async Task DomainServiceExposesScopeConveniences()
+    {
+        using var provider = await BuildProviderAsync();
+        using var scope = provider.CreateScope();
+        var probe = new DomainServiceProbe(scope.ServiceProvider);
+
+        Assert.IsAssignableFrom<IDomainService>(probe);
+        Assert.Same(scope.ServiceProvider.GetRequiredService<ICurrentTenant>(), probe.CurrentTenantValue);
+        Assert.Same(scope.ServiceProvider.GetRequiredService<IMotteUnitOfWorkManager>(), probe.UowManagerValue);
+        Assert.Null(probe.CurrentUowValue);
+        Assert.NotNull(probe.IdGeneratorValue);
+        Assert.Same(scope.ServiceProvider.GetRequiredService<TimeProvider>(), probe.ClockValue);
+        Assert.NotNull(probe.LoggerValue);
+    }
+
+    [Fact]
     public async Task ListQueryRejectsOutOfRangePaging()
     {
         using var provider = await BuildProviderAsync();
@@ -201,6 +264,8 @@ public sealed class MotteDddApplicationTests : IDisposable
     {
         var services = new ServiceCollection();
         services.AddSingleton(TimeProvider.System);
+        var currentUser = new TestCurrentUser("u1", "tester");
+        services.AddSingleton<ICurrentUser>(currentUser);
         services.AddLogging();
         var checker = new FakePermissionChecker("Items.Read");
         services.AddSingleton(checker);
@@ -230,13 +295,18 @@ public sealed class MotteDddApplicationTests : IDisposable
 }
 
 [Table("DddTestItem")]
-public sealed class TestItem : FullAuditedAggregateRoot<long>, ITenantEntity
+public sealed class TestItem : FullAuditedAggregateRootWithUserNames<long>, ITenantEntity
 {
     public long? TenantId { get; set; }
 
     public string Title { get; set; } = string.Empty;
 
     public string? Note { get; set; }
+}
+
+sealed class FixedTenantItem : Motte.Domain.Entities.Entity<long>, ITenantEntity
+{
+    public long? TenantId { get; set; } = 9;
 }
 
 sealed class ApplicationDbContext(QuickSqlOrm orm, IServiceProvider services) : MotteDbContext(orm, services)
@@ -314,6 +384,21 @@ public sealed class TestItemAppService(
         repository,
         services);
 
+sealed class DomainServiceProbe(IServiceProvider services) : DomainService(services)
+{
+    public ICurrentTenant CurrentTenantValue => CurrentTenant;
+
+    public IMotteUnitOfWorkManager UowManagerValue => UnitOfWorkManager;
+
+    public IMotteUnitOfWork? CurrentUowValue => CurrentUnitOfWork;
+
+    public IMotteIdGenerator IdGeneratorValue => IdGenerator;
+
+    public TimeProvider ClockValue => Clock;
+
+    public ILogger LoggerValue => Logger;
+}
+
 public sealed class PolicyProbeService(IServiceProvider services) : ApplicationService(services)
 {
     public Task CheckAsync(string? policyName) => CheckPolicyAsync(policyName);
@@ -326,6 +411,12 @@ sealed class KeyedOnlyItemRepository(IRepository<TestItem, long> inner) : IRepos
 
     public ValueTask<TestItem?> FindAsync(long key, CancellationToken cancellationToken = default)
         => inner.FindAsync(key, cancellationToken);
+
+    public ValueTask<TestItem> GetAsync(long key, bool tracking, CancellationToken cancellationToken = default)
+        => inner.GetAsync(key, tracking, cancellationToken);
+
+    public ValueTask<TestItem?> FindAsync(long key, bool tracking, CancellationToken cancellationToken = default)
+        => inner.FindAsync(key, tracking, cancellationToken);
 
     public ValueTask<IReadOnlyList<TestItem>> GetListAsync(
         System.Linq.Expressions.Expression<Func<TestItem, bool>>? predicate = null,

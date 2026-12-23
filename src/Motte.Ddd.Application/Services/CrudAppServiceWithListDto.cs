@@ -1,6 +1,6 @@
 using Motte.Application.Dtos;
 using Motte.Data;
-using Motte.QuickSql;
+using Motte.Domain.Repositories;
 
 namespace Motte.Application.Services;
 
@@ -43,7 +43,7 @@ public abstract class CrudAppService<
     protected override ValueTask DeleteByIdAsync(TKey id) => Repository.DeleteAsync(id);
 
     /// <inheritdoc />
-    protected override ValueTask<TEntity> GetEntityAsync(TKey id) => Repository.GetAsync(id);
+    protected override ValueTask<TEntity> GetEntityAsync(TKey id, bool tracking = true) => Repository.GetAsync(id, tracking);
 
     /// <inheritdoc />
     protected override void MapToEntity(TUpdateInput updateInput, TEntity entity)

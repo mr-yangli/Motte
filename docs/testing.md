@@ -72,7 +72,7 @@ MOTTE_LIVE_DB=1 ./tests/Motte.Core.Tests/bin/Release/net11.0/Motte.Core.Tests.ex
 ./tests/Motte.Core.Tests/bin/Release/net11.0/Motte.Core.Tests.exe -class Motte.Core.Tests.MotteRabbitMqEventBusTests
 ```
 
-2026-12-19 本机整册：491 条 / 0 失败 / 22 skip（20 条既有 `MOTTE_LIVE_DB` 活库行 + 2 条事件箱活库行；RabbitMQ 真机已配置因而 4 条真机用例实跑）。`MOTTE_LIVE_DB=1` 另跑 `MotteEventBusLiveDbTests` 2 条通过。2026-12-22 新增 `MotteAggregateRootTests`（7 条）后本机整册：450 条 / 428 通过 / 22 skip / 0 失败。2026-12-23 新增 `MotteDddApplicationTests`（6 条）、对象映射更新器用例（2 条）与端点生成器新标记用例（1 条）后本机整册：459 条 / 437 通过 / 22 skip / 0 失败。
+2026-12-19 本机整册：491 条 / 0 失败 / 22 skip（20 条既有 `MOTTE_LIVE_DB` 活库行 + 2 条事件箱活库行；RabbitMQ 真机已配置因而 4 条真机用例实跑）。`MOTTE_LIVE_DB=1` 另跑 `MotteEventBusLiveDbTests` 2 条通过。2026-12-22 新增 `MotteAggregateRootTests`（7 条）后本机整册：450 条 / 428 通过 / 22 skip / 0 失败。2026-12-23 新增 `MotteDddApplicationTests`（6 条）、对象映射更新器用例（2 条）与端点生成器新标记用例（1 条）后本机整册：459 条 / 437 通过 / 22 skip / 0 失败；同日分层修复新增非跟踪读取、实体构造租户捕获、`DomainService` 便利属性与审计名称断言后：462 条 / 440 通过 / 22 skip / 0 失败；补齐实体变更事件管线（`MotteEntityChangePipelineTests` 7 条，含 Outbox 同事务与同步器约定登记）后：469 条 / 447 通过 / 22 skip / 0 失败；同日代码审查修复与回归补充（回滚后同 scope 队列清理、事务 UoW 直接传输 post-commit、缺失 mapper、事件名稳定、命名空间边界、显式租户初始化、处理器自注册解析、Bearer 方案条件文档）后：475 条 / 453 通过 / 22 skip / 0 失败。
 
 
 ## 分析器口径

@@ -4,12 +4,10 @@
     <Description>JWT access token issuance and bearer validation for Motte.</Description>
   </PropertyGroup>
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\Motte.Core\Motte.Core.csproj" />
     <ProjectReference Include="..\Motte.Security\Motte.Security.csproj" />
     <ProjectReference Include="..\Motte.MultiTenancy.Abstractions\Motte.MultiTenancy.Abstractions.csproj" />
-    <ProjectReference Include="..\Motte.AspNetCore\Motte.AspNetCore.csproj" />
-    <ProjectReference Include="..\Motte.AspNetCore.Scalar\Motte.AspNetCore.Scalar.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
   </ItemGroup>
 </Project>

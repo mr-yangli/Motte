@@ -5,6 +5,7 @@ using QuickSql;
 using QuickSql.Schema;
 using Motte.Conventions;
 using Motte.Data;
+using Motte.Domain.Repositories;
 using Motte.Modularity;
 using Motte.MultiTenancy;
 using Motte.QuickSql;
@@ -134,6 +135,31 @@ public sealed class MotteRepositoryTests : IDisposable
         await Assert.ThrowsAsync<MotteEntityNotFoundException>(
             async () => await repository.GetAsync(4242, TestContext.Current.CancellationToken));
         Assert.Null(await repository.FindAsync(4242, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<MotteEntityNotFoundException>(
+            async () => await repository.GetAsync(4242, tracking: false, TestContext.Current.CancellationToken));
+        Assert.Null(await repository.FindAsync(4242, tracking: false, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task NonTrackingReadDoesNotMutatePersistedRowOnSave()
+    {
+        using var scope = _provider.CreateScope();
+        var repository = Scope(scope);
+        var created = await repository.InsertAsync(New("stored"), autoSave: true, TestContext.Current.CancellationToken);
+
+        using (var fresh = _provider.CreateScope())
+        {
+            var freshRepository = Scope(fresh);
+            var untracked = await freshRepository.GetAsync(created.Id, tracking: false, TestContext.Current.CancellationToken);
+            Assert.Equal("stored", untracked.Title);
+
+            untracked.Title = "mutated";
+            var context = fresh.ServiceProvider.GetRequiredService<RepoDbContext>();
+            await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        using var witness = _provider.CreateScope();
+        Assert.Equal("stored", (await Scope(witness).GetAsync(created.Id, TestContext.Current.CancellationToken)).Title);
     }
 
     [Fact]

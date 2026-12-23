@@ -39,12 +39,15 @@ public sealed class LocalEventBus(
 
     bool _scheduledBeforeCommit;
     bool _scheduledAfterCommit;
+    IMotteUnitOfWork? _beforeCommitUnitOfWork;
+    IMotteUnitOfWork? _afterCommitUnitOfWork;
 
     /// <inheritdoc />
     public ValueTask PublishAsync<TEvent>(TEvent eventData, CancellationToken cancellationToken = default)
         where TEvent : IMotteDomainEvent
     {
         ArgumentNullException.ThrowIfNull(eventData);
+        ForgetCompletedWork();
         _beforeCommit.Enqueue(eventData);
         return DispatchAsync(beforeCommitPhase: true, cancellationToken);
     }
@@ -58,6 +61,7 @@ public sealed class LocalEventBus(
         where TEvent : IMotteDomainEvent
     {
         ArgumentNullException.ThrowIfNull(eventData);
+        ForgetCompletedWork();
         _afterCommit.Enqueue(eventData);
         return DispatchAsync(beforeCommitPhase: false, cancellationToken);
     }
@@ -65,6 +69,35 @@ public sealed class LocalEventBus(
     /// <inheritdoc />
     public ValueTask PublishAfterCommitAsync(IMotteDomainEvent eventData, CancellationToken cancellationToken = default)
         => PublishAfterCommitAsync<IMotteDomainEvent>(eventData, cancellationToken);
+
+    /// <summary>
+    /// Drops queues whose unit of work ended without draining them (a rollback), and clears scheduling flags
+    /// that still point at a completed unit of work.
+    /// </summary>
+    void ForgetCompletedWork()
+    {
+        if (_beforeCommitUnitOfWork is { IsCompleted: true } before)
+        {
+            if (!before.IsCommitted)
+            {
+                _beforeCommit.Clear();
+            }
+
+            _scheduledBeforeCommit = false;
+            _beforeCommitUnitOfWork = null;
+        }
+
+        if (_afterCommitUnitOfWork is { IsCompleted: true } after)
+        {
+            if (!after.IsCommitted)
+            {
+                _afterCommit.Clear();
+            }
+
+            _scheduledAfterCommit = false;
+            _afterCommitUnitOfWork = null;
+        }
+    }
 
     /// <summary>
     /// Attaches the queue to the unit of work, or drains it inline when the caller has none.
@@ -80,23 +113,25 @@ public sealed class LocalEventBus(
         // One callback per phase is enough: it drains the whole queue, including events appended by handlers.
         if (beforeCommitPhase)
         {
-            if (_scheduledBeforeCommit)
+            if (_scheduledBeforeCommit && ReferenceEquals(_beforeCommitUnitOfWork, unitOfWork))
             {
                 return ValueTask.CompletedTask;
             }
 
             _scheduledBeforeCommit = true;
+            _beforeCommitUnitOfWork = unitOfWork;
             unitOfWork.AddPreCommit(DrainBeforeCommitAsync);
             return ValueTask.CompletedTask;
         }
 
-        if (_scheduledAfterCommit)
+        if (_scheduledAfterCommit && ReferenceEquals(_afterCommitUnitOfWork, unitOfWork))
         {
             return ValueTask.CompletedTask;
         }
 
         _scheduledAfterCommit = true;
-        unitOfWork.AddPostCommit(token => DrainAsync(_afterCommit, token, continueOnFailure: true));
+        _afterCommitUnitOfWork = unitOfWork;
+        unitOfWork.AddPostCommit(DrainAfterCommitAsync);
         return ValueTask.CompletedTask;
     }
 
@@ -106,12 +141,33 @@ public sealed class LocalEventBus(
         {
             await DrainAsync(_beforeCommit, cancellationToken);
         }
+        catch
+        {
+            // The unit of work aborts after a pre-commit failure or cancellation; do not hand these
+            // rolled-back events to a later inline publish in the same scope.
+            _beforeCommit.Clear();
+            throw;
+        }
         finally
         {
             // A save that runs after this drain (the unit of work's post-callback save, or another
             // participant's late change) can raise aggregate events again; letting the next publish
             // schedule a fresh callback keeps those events from sitting in an already-drained queue.
             _scheduledBeforeCommit = false;
+            _beforeCommitUnitOfWork = null;
+        }
+    }
+
+    async ValueTask DrainAfterCommitAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await DrainAsync(_afterCommit, cancellationToken, continueOnFailure: true);
+        }
+        finally
+        {
+            _scheduledAfterCommit = false;
+            _afterCommitUnitOfWork = null;
         }
     }
 

@@ -4,7 +4,6 @@ using Motte.Modularity;
 using Motte.ObjectMapping;
 using Motte.Security;
 using Motte.Uow;
-using Motte.Validation;
 
 namespace Motte.Application;
 
@@ -14,7 +13,6 @@ namespace Motte.Application;
     typeof(MotteDddApplicationContractsModule),
     typeof(MotteSecurityModule),
     typeof(MotteObjectMappingModule),
-    typeof(MotteValidationModule),
     typeof(MotteAuthorizationAbstractionsModule),
     typeof(MotteUowModule))]
 public sealed class MotteDddApplicationModule : MotteModule;

@@ -1,6 +1,6 @@
 using Motte.Application.Dtos;
 using Motte.Data;
-using Motte.QuickSql;
+using Motte.Domain.Repositories;
 
 namespace Motte.Application.Services;
 
@@ -31,5 +31,5 @@ public abstract class ReadOnlyAppService<TEntity, TEntityDto, TListDto, TKey, TQ
     }
 
     /// <inheritdoc />
-    protected override ValueTask<TEntity> GetEntityAsync(TKey id) => Repository.GetAsync(id);
+    protected override ValueTask<TEntity> GetEntityAsync(TKey id, bool tracking = true) => Repository.GetAsync(id, tracking);
 }

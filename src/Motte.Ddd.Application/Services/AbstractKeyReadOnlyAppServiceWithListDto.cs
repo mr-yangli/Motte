@@ -1,6 +1,6 @@
 using Motte.Application.Dtos;
 using Motte.Data;
-using Motte.QuickSql;
+using Motte.Domain.Repositories;
 using QuickSql.Query;
 
 namespace Motte.Application.Services;
@@ -39,7 +39,7 @@ public abstract class AbstractKeyReadOnlyAppService<
     {
         await CheckGetPolicyAsync();
 
-        TEntity entity = await GetEntityAsync(id);
+        TEntity entity = await GetEntityAsync(id, tracking: false);
 
         return await MapToGetOutputDtoAsync(entity);
     }
@@ -68,8 +68,9 @@ public abstract class AbstractKeyReadOnlyAppService<
 
     /// <summary>Gets one entity by its key.</summary>
     /// <param name="id">The entity key.</param>
-    /// <returns>The tracked entity.</returns>
-    protected abstract ValueTask<TEntity> GetEntityAsync(TKey id);
+    /// <param name="tracking">Whether the returned entity should remain attached to the session.</param>
+    /// <returns>The entity, tracked unless the caller read it for output only.</returns>
+    protected abstract ValueTask<TEntity> GetEntityAsync(TKey id, bool tracking = true);
 
     /// <summary>Checks the single-entity read policy.</summary>
     /// <returns>A task that completes when access is granted.</returns>

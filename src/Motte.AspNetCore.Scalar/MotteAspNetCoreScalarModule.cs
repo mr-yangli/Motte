@@ -22,5 +22,8 @@ public sealed class MotteAspNetCoreScalarModule : MotteModule
 
     /// <inheritdoc />
     public override void ConfigureServices(MotteModuleContext context)
-        => context.Services.AddMotteOpenApi(DefaultDocumentName);
+    {
+        context.Services.AddMotteOpenApi(DefaultDocumentName);
+        context.Services.AddMotteOpenApiDocumentTransformer<MotteJwtOpenApiSecurityScheme>();
+    }
 }

@@ -99,20 +99,65 @@ public sealed class MotteIntegrationEventHandlerRegistry
         {
             var index = new Index();
             var order = 0;
-            var implementations = new HashSet<Type>();
+
+            // A handler can implement several closed contracts (an entity synchronizer handles created,
+            // updated, and deleted at once). Dedup by implementation and event type, not by type alone,
+            // or the second contract would be dropped; the non-generic contract still collapses into the
+            // typed one when both were registered.
+            var typedImplementations = new HashSet<Type>();
             foreach (var descriptor in services)
             {
+                if (descriptor.ServiceKey is null
+                    && IsHandlerContract(descriptor.ServiceType)
+                    && descriptor.ServiceType.IsGenericType
+                    && descriptor.ImplementationType is { } implementation)
+                {
+                    typedImplementations.Add(implementation);
+                }
+            }
+
+            var seenTyped = new HashSet<(Type Implementation, Type EventType)>();
+            foreach (var descriptor in services)
+            {
+                // Keyed registrations are not part of the unkeyed handler collection the bus dispatches to.
                 if (descriptor.ServiceKey is not null || !IsHandlerContract(descriptor.ServiceType))
                 {
                     continue;
                 }
 
-                if (descriptor.ImplementationType is { } implementation && !implementations.Add(implementation))
+                if (descriptor.ServiceType.IsGenericType)
                 {
+                    var eventType = descriptor.ServiceType.GetGenericArguments()[0];
+                    if (descriptor.ImplementationType is { } implementation
+                        && !seenTyped.Add((implementation, eventType)))
+                    {
+                        continue;
+                    }
+
+                    index.AddTyped(order++, descriptor, eventType);
                     continue;
                 }
 
-                index.Add(order++, descriptor);
+                if (descriptor.ImplementationType is { } opaqueImplementation)
+                {
+                    if (typedImplementations.Contains(opaqueImplementation))
+                    {
+                        continue;
+                    }
+
+                    if (DeclaredEventType(opaqueImplementation) is { } eventType)
+                    {
+                        if (!seenTyped.Add((opaqueImplementation, eventType)))
+                        {
+                            continue;
+                        }
+
+                        index.AddTyped(order++, descriptor, eventType);
+                        continue;
+                    }
+                }
+
+                index.AddOpaque(order++, descriptor);
             }
 
             return index;
@@ -123,23 +168,19 @@ public sealed class MotteIntegrationEventHandlerRegistry
                 || (serviceType.IsGenericType
                     && serviceType.GetGenericTypeDefinition() == typeof(IMotteIntegrationEventHandler<>));
 
-        void Add(int order, ServiceDescriptor descriptor)
+        void AddTyped(int order, ServiceDescriptor descriptor, Type eventType)
         {
-            var implementation = descriptor.ImplementationType;
-            if (implementation is not null && DeclaredEventType(implementation) is { } eventType)
+            if (!_typed.TryGetValue(eventType, out var entries))
             {
-                if (!_typed.TryGetValue(eventType, out var entries))
-                {
-                    _typed[eventType] = entries = [];
-                }
-
-                entries.Add(new Candidate(order, eventType, ActivatorUtilities.CreateFactory(implementation, Type.EmptyTypes)));
-                _byName[MotteIntegrationEventName.For(eventType)] = eventType;
-                return;
+                _typed[eventType] = entries = [];
             }
 
-            _opaque.Add(new Candidate(order, null, ActivationOf(descriptor)));
+            entries.Add(new Candidate(order, eventType, ActivationOf(descriptor)));
+            _byName[MotteIntegrationEventName.For(eventType)] = eventType;
         }
+
+        void AddOpaque(int order, ServiceDescriptor descriptor)
+            => _opaque.Add(new Candidate(order, null, ActivationOf(descriptor)));
 
         static ObjectFactory ActivationOf(ServiceDescriptor descriptor)
             => descriptor.ImplementationInstance is { } instance
@@ -147,7 +188,8 @@ public sealed class MotteIntegrationEventHandlerRegistry
                 : descriptor.ImplementationFactory is { } factory
                     ? (provider, _) => factory(provider)
                     : descriptor.ImplementationType is { } type
-                        ? ActivatorUtilities.CreateFactory(type, Type.EmptyTypes)
+                        ? (provider, _) => provider.GetService(type)
+                            ?? ActivatorUtilities.CreateInstance(provider, type)
                         : static (_, _) => throw new InvalidOperationException(
                             "A registration for 'IMotteIntegrationEventHandler' declares no type, factory, or instance.");
 

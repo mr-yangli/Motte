@@ -33,7 +33,8 @@ public abstract class MotteDbContext(QuickSqlOrm orm, IServiceProvider services)
     /// </remarks>
     public override async Task<SaveChangesReport> SaveChangesAsync(CancellationToken ct = default)
     {
-        var aggregateEntities = ApplyMotteConventions();
+        var entityChanges = new MotteTrackedEntityChanges();
+        var aggregateEntities = ApplyMotteConventions(entityChanges);
         var report = await base.SaveChangesAsync(ct);
 
         // Without a unit of work there is no participant pass, so the sink persists here instead.
@@ -43,7 +44,8 @@ public abstract class MotteDbContext(QuickSqlOrm orm, IServiceProvider services)
         }
 
         // Events are handed over after the write landed so a failed statement cannot publish anything,
-        // and the entity collections are cleared so a later save does not deliver them twice.
+        // and both collections are captured before the save so a later state reset cannot hide a change.
+        await MotteEntityChangeTrigger.TriggerAsync(entityChanges, ScopeServices, ct);
         await MotteAggregateEventTrigger.TriggerAsync(aggregateEntities, ScopeServices, ct);
         return report;
     }
@@ -52,7 +54,9 @@ public abstract class MotteDbContext(QuickSqlOrm orm, IServiceProvider services)
     /// Stamps the pending entities and collects aggregate roots that raised events. Exposed so a unit of
     /// work can apply the same rules when it drives several contexts into one commit.
     /// </summary>
-    protected IReadOnlyList<object> ApplyMotteConventions()
+    protected IReadOnlyList<object> ApplyMotteConventions() => ApplyMotteConventions(null);
+
+    IReadOnlyList<object> ApplyMotteConventions(MotteTrackedEntityChanges? entityChanges)
     {
         var conventions = MotteQuickSqlConventions.Resolve(ScopeServices);
         var sink = conventions.EntityAuditSink;
@@ -73,7 +77,7 @@ public abstract class MotteDbContext(QuickSqlOrm orm, IServiceProvider services)
                     conventions.StampUpdate(entry.Entity, entry);
                     break;
                 case EntityState.Deleted:
-                    conventions.GuardTenant(entry.Entity, isInsert: false);
+                    conventions.StampDelete(entry.Entity);
                     break;
                 default:
                     if (raisesEvents)
@@ -95,6 +99,9 @@ public abstract class MotteDbContext(QuickSqlOrm orm, IServiceProvider services)
             {
                 conventions.RotateConcurrencyStamp(entry.Entity, entry);
             }
+
+            // Recorded after stamping and rotation so the event payload carries the values about to be stored.
+            entityChanges?.Record(entry.State, entry.Entity);
 
             if (raisesEvents)
             {

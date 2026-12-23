@@ -6,6 +6,7 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\Motte.Core\Motte.Core.csproj" />
+    <ProjectReference Include="..\Motte.AspNetCore.HttpApi.Abstractions\Motte.AspNetCore.HttpApi.Abstractions.csproj" />
     <ProjectReference Include="..\Motte.Generators\Motte.Generators.csproj" ReferenceOutputAssembly="false">
       <PrivateAssets>all</PrivateAssets>
     </ProjectReference>

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Motte.AspNetCore.HttpApi.Abstractions</PackageId>
+    <Description>ASP.NET Core-independent HTTP API contracts for Motte: application service markers, route and operation metadata, and unit-of-work endpoint declarations.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Motte.Core\Motte.Core.csproj" />
+  </ItemGroup>
+</Project>

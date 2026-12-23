@@ -3,7 +3,7 @@ using QuickSql;
 using QuickSql.Query;
 using Motte.Data;
 
-namespace Motte.QuickSql;
+namespace Motte.Domain.Repositories;
 
 /// <summary>
 /// Reads one entity type, with no way to change it.
@@ -35,10 +35,27 @@ public interface IReadOnlyRepository<TEntity, TKey>
     /// <exception cref="MotteEntityNotFoundException">No row matched, including a tenant-filtered or soft-deleted one.</exception>
     ValueTask<TEntity> GetAsync(TKey key, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Reads one entity by key, and fails when it is not there; optionally returns a detached instance.
+    /// </summary>
+    /// <param name="key">The primary key.</param>
+    /// <param name="tracking">Whether the entity is attached to the current session.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <exception cref="MotteEntityNotFoundException">No row matched, including a tenant-filtered or soft-deleted one.</exception>
+    ValueTask<TEntity> GetAsync(TKey key, bool tracking, CancellationToken cancellationToken = default);
+
     /// <summary>Reads one entity by key, or <see langword="null"/> when nothing matches.</summary>
     /// <param name="key">The primary key.</param>
     /// <param name="cancellationToken">Cancels the read.</param>
     ValueTask<TEntity?> FindAsync(TKey key, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Reads one entity by key, or <see langword="null"/> when nothing matches; optionally returns a detached instance.
+    /// </summary>
+    /// <param name="key">The primary key.</param>
+    /// <param name="tracking">Whether the entity is attached to the current session.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    ValueTask<TEntity?> FindAsync(TKey key, bool tracking, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Reads every match, optionally filtered, in the order named by <paramref name="sorting"/>.

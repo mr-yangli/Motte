@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using QuickSql;
+using QuickSql.Schema;
 using Motte.MultiTenancy;
 
 namespace Motte.QuickSql;
@@ -29,10 +30,12 @@ public static class MotteQuickSqlServiceCollectionExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
 
         AddDatabaseProbe(services);
-        return services.AddQuickSqlOrm(
+        services.AddQuickSqlOrm(
             kind,
             provider => ResolveConnectionString(provider, connectionString),
             builder => Configure(builder, configure));
+        ReplaceSchemaRegistry(services);
+        return services;
     }
 
     /// <summary>Same registration with a host supplied connection string factory for the shared database.</summary>
@@ -48,10 +51,12 @@ public static class MotteQuickSqlServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(hostConnectionStringFactory);
 
         AddDatabaseProbe(services);
-        return services.AddQuickSqlOrm(
+        services.AddQuickSqlOrm(
             kind,
             provider => ResolveConnectionString(provider, hostConnectionStringFactory),
             builder => Configure(builder, configure));
+        ReplaceSchemaRegistry(services);
+        return services;
     }
 
     /// <summary>
@@ -65,6 +70,32 @@ public static class MotteQuickSqlServiceCollectionExtensions
     {
         configure?.Invoke(builder);
         builder.AfterBuild.Add(MotteQuickSqlConventions.Apply);
+    }
+
+    /// <summary>
+    /// Replaces QuickSql's generated registry with the Motte wrapper that marks domain entity keys as
+    /// application supplied.
+    /// </summary>
+    static void ReplaceSchemaRegistry(IServiceCollection services)
+    {
+        var index = -1;
+        for (var candidate = services.Count - 1; candidate >= 0; candidate--)
+        {
+            if (services[candidate].ServiceType == typeof(IEntitySchemaRegistry))
+            {
+                index = candidate;
+                break;
+            }
+        }
+
+        if (index < 0 || services[index].ImplementationFactory is not { } factory)
+        {
+            return;
+        }
+
+        services.RemoveAt(index);
+        services.AddSingleton<IEntitySchemaRegistry>(provider =>
+            new MotteEntitySchemaRegistry((IEntitySchemaRegistry)factory(provider)));
     }
 
     static string ResolveConnectionString(IServiceProvider services, Func<IServiceProvider, string> hostFactory)

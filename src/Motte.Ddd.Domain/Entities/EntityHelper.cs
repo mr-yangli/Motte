@@ -1,11 +1,26 @@
 using System.Reflection;
 using Motte.Data;
+using Motte.MultiTenancy;
 
 namespace Motte.Domain.Entities;
 
 /// <summary>Helpers for entity identity, keys, and multi-tenant checks.</summary>
 public static class EntityHelper
 {
+    /// <summary>Gets the key values of an entity, or an empty array when no key can be determined.</summary>
+    /// <param name="entity">The entity instance.</param>
+    /// <exception cref="ArgumentException">The instance does not implement <see cref="IEntity"/>.</exception>
+    public static object?[] GetKeys(object entity)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        if (entity is not IEntity)
+        {
+            throw new ArgumentException("Given object is not an entity.", nameof(entity));
+        }
+
+        return KeysOf(entity) ?? [];
+    }
+
     /// <summary>Returns whether the entity type carries a tenant identifier.</summary>
     public static bool IsMultiTenant<TEntity>()
         where TEntity : Motte.Data.IEntity
@@ -177,6 +192,25 @@ public static class EntityHelper
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Copies the ambient tenant identifier onto a newly created tenant entity when it is still unset.
+    /// </summary>
+    /// <param name="entity">The entity to update when it implements <see cref="ITenantEntity"/>.</param>
+    public static void TrySetTenantId(IEntity entity)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        if (entity is not ITenantEntity { TenantId: null } tenantEntity)
+        {
+            return;
+        }
+
+        var tenantId = CurrentTenantAccessor.CurrentId;
+        if (tenantId is not null)
+        {
+            tenantEntity.TenantId = tenantId;
+        }
     }
 
     /// <summary>

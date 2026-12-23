@@ -38,6 +38,7 @@
     <Project Path="src/Motte.Authorization/Motte.Authorization.csproj" />
     <Project Path="src/Motte.Authentication.Jwt/Motte.Authentication.Jwt.csproj" />
     <Project Path="src/Motte.AspNetCore/Motte.AspNetCore.csproj" />
+    <Project Path="src/Motte.AspNetCore.HttpApi.Abstractions/Motte.AspNetCore.HttpApi.Abstractions.csproj" />
     <Project Path="src/Motte.AspNetCore.AuditLogging/Motte.AspNetCore.AuditLogging.csproj" />
     <Project Path="src/Motte.AspNetCore.Crypto/Motte.AspNetCore.Crypto.csproj" />
     <Project Path="src/Motte.AspNetCore.Scalar/Motte.AspNetCore.Scalar.csproj" />

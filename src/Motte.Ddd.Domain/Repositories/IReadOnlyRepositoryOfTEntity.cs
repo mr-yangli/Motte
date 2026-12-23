@@ -3,7 +3,7 @@ using QuickSql;
 using QuickSql.Query;
 using Motte.Data;
 
-namespace Motte.QuickSql;
+namespace Motte.Domain.Repositories;
 
 /// <summary>
 /// Reads an entity without naming its key type at the call site.

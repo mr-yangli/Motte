@@ -19,6 +19,9 @@ internal sealed class MotteWriteConventions(
     public const string CreatorIdMember = nameof(ICreationAudited.CreatorId);
     public const string ModificationTimeMember = nameof(IModificationAudited.ModificationTime);
     public const string ModifierIdMember = nameof(IModificationAudited.ModifierId);
+    public const string CreatorNameMember = nameof(IHasCreatorName.CreatorName);
+    public const string ModifierNameMember = nameof(IHasModifierName.ModifierName);
+    public const string DeleterNameMember = nameof(IHasDeleterName.DeleterName);
     public const string ConcurrencyStampMember = nameof(IHasConcurrencyStamp.ConcurrencyStamp);
 
     public MotteQuickSqlOptions Options { get; } = options;
@@ -62,17 +65,25 @@ internal sealed class MotteWriteConventions(
             tenantEntity.TenantId = ResolveTenantId(tenantEntity.TenantId, isInsert: true);
         }
 
-        if (!Options.ApplyAuditFields || entity is not ICreationAudited creation)
+        if (!Options.ApplyAuditFields)
         {
             return;
         }
 
-        if (creation.CreationTime == default)
+        if (entity is ICreationAudited creation)
         {
-            creation.CreationTime = Clock.GetUtcNow().UtcDateTime;
+            if (creation.CreationTime == default)
+            {
+                creation.CreationTime = Clock.GetUtcNow().UtcDateTime;
+            }
+
+            creation.CreatorId ??= User?.Id;
         }
 
-        creation.CreatorId ??= User?.Id;
+        if (entity is IHasCreatorName hasCreatorName)
+        {
+            hasCreatorName.CreatorName ??= User?.UserName;
+        }
     }
 
     /// <summary>
@@ -86,20 +97,50 @@ internal sealed class MotteWriteConventions(
     public void StampUpdate(object entity, EntityEntry? entry = null)
     {
         GuardTenant(entity, isInsert: false);
-        if (!Options.ApplyAuditFields || entity is not IModificationAudited modification)
+        if (!Options.ApplyAuditFields)
         {
             return;
         }
 
-        modification.ModificationTime = Clock.GetUtcNow().UtcDateTime;
-        modification.ModifierId = User?.Id;
-        if (entry is null)
+        if (entity is IModificationAudited modification)
+        {
+            modification.ModificationTime = Clock.GetUtcNow().UtcDateTime;
+            modification.ModifierId = User?.Id;
+            if (entry is not null)
+            {
+                entry.Property(ModificationTimeMember).IsModified = true;
+                entry.Property(ModifierIdMember).IsModified = true;
+            }
+        }
+
+        if (entity is IHasModifierName hasModifierName)
+        {
+            hasModifierName.ModifierName = User?.UserName;
+            if (entry is not null)
+            {
+                entry.Property(ModifierNameMember).IsModified = true;
+            }
+        }
+    }
+
+    /// <summary>Stamps soft-delete display names when a tracked entity is deleted.</summary>
+    public void StampDelete(object entity)
+    {
+        GuardTenant(entity, isInsert: false);
+        if (!Options.ApplyAuditFields)
         {
             return;
         }
 
-        entry.Property(ModificationTimeMember).IsModified = true;
-        entry.Property(ModifierIdMember).IsModified = true;
+        if (entity is ISoftDelete softDelete && softDelete.DeletedAt is null)
+        {
+            softDelete.DeletedAt = Clock.GetUtcNow().UtcDateTime;
+        }
+
+        if (entity is IHasDeleterName hasDeleterName)
+        {
+            hasDeleterName.DeleterName = User?.UserName;
+        }
     }
 
     /// <summary>

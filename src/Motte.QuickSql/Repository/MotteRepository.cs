@@ -3,6 +3,7 @@ using QuickSql;
 using QuickSql.Query;
 using Motte.Uow;
 using Motte.Data;
+using Motte.Domain.Repositories;
 
 namespace Motte.QuickSql;
 
@@ -42,14 +43,39 @@ public class MotteRepository<TDbContext, TEntity, TKey>(
     public async ValueTask<TEntity> GetAsync(
         TKey key,
         CancellationToken cancellationToken = default)
-        => await FindAsync(key, cancellationToken)
+        => await GetAsync(key, tracking: true, cancellationToken);
+
+    /// <inheritdoc />
+    public async ValueTask<TEntity> GetAsync(
+        TKey key,
+        bool tracking,
+        CancellationToken cancellationToken = default)
+        => await FindAsync(key, tracking, cancellationToken)
             ?? throw new MotteEntityNotFoundException(typeof(TEntity).Name, key);
 
     /// <inheritdoc />
     public async ValueTask<TEntity?> FindAsync(
         TKey key,
         CancellationToken cancellationToken = default)
-        => await Set().FindAsync(cancellationToken, key);
+        => await FindAsync(key, tracking: true, cancellationToken);
+
+    /// <inheritdoc />
+    public async ValueTask<TEntity?> FindAsync(
+        TKey key,
+        bool tracking,
+        CancellationToken cancellationToken = default)
+        => tracking
+            ? await Set().FindAsync(cancellationToken, key)
+            : await Set().AsNoTracking().Where(KeyEquals(key)).FirstOrDefaultAsync(cancellationToken);
+
+    static Expression<Func<TEntity, bool>> KeyEquals(TKey key)
+    {
+        var parameter = Expression.Parameter(typeof(TEntity), "entity");
+        var id = Expression.Property(parameter, nameof(Motte.Data.IEntity<TKey>.Id));
+        return Expression.Lambda<Func<TEntity, bool>>(
+            Expression.Equal(id, Expression.Constant(key, typeof(TKey))),
+            parameter);
+    }
 
     /// <inheritdoc />
     public async ValueTask<IReadOnlyList<TEntity>> GetListAsync(

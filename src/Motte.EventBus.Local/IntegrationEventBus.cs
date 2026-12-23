@@ -55,11 +55,20 @@ public sealed class IntegrationEventBus(
             OccurredAtUtc = now,
         };
 
+        var unitOfWork = services.GetService<IMotteUnitOfWorkManager>()?.Current;
         if (options.Value.UseOutbox
-            && services.GetService<IMotteUnitOfWorkManager>()?.Current is not null
+            && unitOfWork is not null
             && services.GetService<IMotteIntegrationEventOutbox>() is { } outbox)
         {
             await outbox.EnqueueAsync(envelope, cancellationToken);
+            return;
+        }
+
+        if (unitOfWork is { Options.IsTransactional: true })
+        {
+            // Without an outbox the transport is the only delivery path, but publishing before commit
+            // would leak events from a transaction that later rolls back.
+            unitOfWork.AddPostCommit(async token => await transport.PublishAsync(envelope, token));
             return;
         }
 

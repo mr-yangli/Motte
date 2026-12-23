@@ -214,13 +214,15 @@ public static class MotteConventionScanner
 
     static IEnumerable<Type> ImplementedInterfaces(Type type)
     {
-        // Only contracts the type declares itself are considered: an inherited set belongs to the base
-        // class, and promoting it here would register a derived type as a service nobody asked for. This is
-        // what makes 'class Job : BackgroundService' not an IHostedService registration.
+        // Only contracts the type declares itself are considered, except for collection contracts an
+        // abstract base already implements (an EntitySynchronizer declaring its three event contracts).
+        // A base like BackgroundService still does not promote IHostedService, so ordinary framework
+        // interfaces do not become services nobody asked for.
         var inherited = type.BaseType?.GetInterfaces() ?? [];
         return type.GetInterfaces()
             .Where(candidate => (candidate.IsPublic || candidate.IsNestedPublic)
-                && !Array.Exists(inherited, baseContract => baseContract == candidate))
+                && (!Array.Exists(inherited, baseContract => baseContract == candidate)
+                    || candidate.GetCustomAttribute<MotteCollectionContractAttribute>(inherit: false) is not null))
             .OrderBy(static candidate => candidate.FullName, StringComparer.Ordinal);
     }
 

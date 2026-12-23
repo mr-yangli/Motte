@@ -48,6 +48,20 @@ public sealed class MotteIntegrationEventBusTests
     }
 
     [Fact]
+    public void HandlerActivationUsesASelfRegisteredImplementation()
+    {
+        var services = new ServiceCollection();
+        var instance = new SingletonMarkerHandler();
+        services.AddSingleton(instance);
+        services.AddScoped<IMotteIntegrationEventHandler<OrderPlacedIntegrationEvent>, SingletonMarkerHandler>();
+        var registry = new MotteIntegrationEventHandlerRegistry(services);
+        using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+
+        var candidate = Assert.Single(registry.For(typeof(OrderPlacedIntegrationEvent)));
+        Assert.Same(instance, candidate.Activate(provider, null));
+    }
+
+    [Fact]
     public async Task PublishDeliversThroughTheBoundedLocalQueueToRegisteredHandlers()
     {
         using var host = BuildHost(services =>
@@ -255,6 +269,12 @@ public sealed class MotteIntegrationEventBusTests
             journal.Add($"order:{eventData.OrderId}:{eventData.Amount}");
             return ValueTask.CompletedTask;
         }
+    }
+
+    sealed class SingletonMarkerHandler : IMotteIntegrationEventHandler<OrderPlacedIntegrationEvent>
+    {
+        public ValueTask HandleAsync(OrderPlacedIntegrationEvent eventData, CancellationToken cancellationToken)
+            => ValueTask.CompletedTask;
     }
 
     sealed class FirstIntegrationHandler(IntegrationJournal journal)
