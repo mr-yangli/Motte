@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Motte.Idempotency.QuickRedis</PackageId>
+    <Description>QuickRedis backed idempotency store for Motte, so keys and replay responses are shared across nodes.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Motte.Idempotency\Motte.Idempotency.csproj" />
+    <ProjectReference Include="..\Motte.Uow\Motte.Uow.csproj" />
+    <PackageReference Include="Quick.Redis" />
+  </ItemGroup>
+</Project>

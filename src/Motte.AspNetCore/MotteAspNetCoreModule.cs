@@ -34,6 +34,8 @@ public sealed class MotteAspNetCoreModule : MotteModule
     {
         context.Services.AddExceptionHandler<MotteExceptionHandler>();
         context.Services.AddHttpContextAccessor();
+        // Filled by InitializeMotteApplicationAsync so module initialization can reach the web host's builders.
+        context.Services.AddSingleton<MotteApplicationAccessors>();
         // The security module's ambient subject is the placeholder this module exists to improve on, while a
         // subject the host registered is the deployment's own decision and stays in place.
         context.Services.ReplaceFrameworkDefault(

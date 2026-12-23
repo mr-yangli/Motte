@@ -2,6 +2,15 @@
 
 版本号只在 `Directory.Build.props` 的 `<Version>` 上定义，本文件顶部小节必须与它一致；`MotteReleaseConsistencyTests` 在三处任一漂移时直接判红（props 版本、本节标题、`PackageReleaseNotes` 里写的版本）。
 
+## 1.5.3
+
+- **新增 `Motte.Idempotency.QuickRedis`（37 颗包）**：`IMotteIdempotencyStore` 的 QuickRedis 实现，每颗幂等键对应一个带 TTL 的 Redis 哈希，获取/完成/释放用单键 Lua 脚本原子完成指纹比对与状态转换，跨节点共享按键与重放响应；`running` 占位收到不同指纹直接返回 `Conflict`（409）而不是 `InProgress`。配置 `Motte:Idempotency:Redis:ConnectionString` 即由 `MotteIdempotencyQuickRedisModule` 装配 standalone 客户端并登记 `idempotency` 就绪探针，也可用 `AddMotteRedisIdempotency(IRedisClient)` 接入自定义拓扑；store 与就绪探针按作用域注册，和请求/作业的工作单元同寿命。模块在图中但既未配置连接串也没有显式 `IMotteIdempotencyStore` 时在应用初始化阶段失败，不静默禁用幂等中间件（`AddMotteRedisIdempotency` 可晚于 `AddMotteApplication` 调用）。与 `Motte.Caching.QuickRedis` 同时配置连接串时两者必须相同，不同在组合期抛 `InvalidOperationException`（不回显凭据），相同则共享同一客户端，宿主显式注册的 `IRedisClient` 始终优先。Redis 不能加入业务写所在的数据库事务：存在活动工作单元时完成记录在 post-commit 阶段落库，回滚的请求不会留下可重放答复；commit 与完成记录之间的故障窗口让 key 保持 InProgress 到租约到期，重试会再次执行（至少一次），不可用时按 fail-closed 返回 503。新增 `MotteRedisIdempotencyTests`（14 条，Redis 不可用时跳过）覆盖原子获取/重放/运行中冲突/释放/过期/跨客户端共享/post-commit 延迟/作用域装配与生命周期失败/HTTP 中间件端到端重放，新增 `MotteRedisConfigurationTests`（7 条）覆盖连接串冲突、同值共享、显式客户端优先与模块配置校验。
+- **端点生成器移入 `Motte.AspNetCore.HttpApi.Abstractions` 并改在 `*.HttpApi` 程序集生成端点**：`Motte.Generators` 分析器改由 `Motte.AspNetCore.HttpApi.Abstractions` 打进 `analyzers/dotnet/cs/`，从 `Motte.AspNetCore` 移除；`Motte.AspNetCore` 依赖该包并把分析器传给引用方，避免同时引用两颗包时重复加载同一分析器。`*.Application.Contracts` 现在只引 `Motte.AspNetCore.HttpApi.Abstractions` 承载契约与路由元数据，不再引用 `Motte.AspNetCore` 或 ASP.NET Core 运行时；生成器在契约程序集里只做声明、不产出映射代码（编译单元缺少 HTTP 运行时类型时同样不产出），由同模块的 `*.HttpApi` 程序集扫描其引用的 `*.Application.Contracts` 生成 `Map<ContractAssembly>ApplicationEndpoints()`，例如 `Identity.HttpApi` 仍生成 `MapIdentityApplicationContractsApplicationEndpoints()`；`*.HttpApi` 没有直接引用对应的 `*.Application.Contracts` 时报编译错误 `MOTTEAPI008`，不再静默不产出映射。直接在宿主工程内声明契约并引用 `Motte.AspNetCore` 的用法不变。
+
+## 1.5.1
+
+- **应用初始化可获取 `IApplicationBuilder`**：`Motte.AspNetCore` 新增 `MotteApplicationContextExtensions`（`GetApplicationBuilder` / `GetEndpointRouteBuilder` / `GetWebApplication` / `GetHost` 及各自 `OrNull` 变体，另有 `GetEnvironment` / `GetConfiguration` / `GetLoggerFactory`）和显式入口 `await app.InitializeMotteApplicationAsync()`；宿主在 `UseMottePipeline()` 之后、启动前调用它，模块的 `OnApplicationInitializationAsync` 即可像 ABP `InitializeApplication` 那样 `app.Use...` / `Map...`。`MotteApplication` 新增 `IsInitialized`，`MotteApplicationHostedService` 在显式初始化完成后跳过重复初始化；未调用该入口的宿主行为不变（启动时由 hosted service 初始化，但不提供 app builder）。
+
 ## 1.5.0
 
 - **按 Wingsoft/ABP 分层对齐（36 颗包）**：新增 `Motte.AspNetCore.HttpApi.Abstractions`，把仓储契约收回领域层，JWT 去掉对 AspNetCore/Scalar/OpenAPI 的依赖，补齐 `DomainService`、用户名称审计基类与实体构造期租户归属。

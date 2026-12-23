@@ -28,6 +28,9 @@ public sealed class MotteApplicationEndpointGenerator : IIncrementalGenerator
     private const string AllowAnonymousMetadataName = "Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute";
     private const string CancellationTokenMetadataName = "System.Threading.CancellationToken";
     private const string GeneratedSourceHintName = "MotteApplicationEndpointRegistration.g.cs";
+    private const string ApplicationContractsAssemblySuffix = ".Application.Contracts";
+    private const string HttpApiAssemblySuffix = ".HttpApi";
+    private const string ApiEnvelopeMetadataName = "Motte.AspNetCore.Http.MotteApiEnvelope`1";
 
     private static readonly DiagnosticDescriptor InvalidService = new(
         "MOTTEAPI001",
@@ -77,6 +80,14 @@ public sealed class MotteApplicationEndpointGenerator : IIncrementalGenerator
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    private static readonly DiagnosticDescriptor MissingApplicationContractsReference = new(
+        "MOTTEAPI008",
+        "HttpApi assembly must reference its application contracts assembly",
+        "HttpApi assembly '{0}' must directly reference application contracts assembly '{1}' to generate endpoint mappings",
+        "Motte.HttpApi",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     /// <summary>Registers the pipeline. Inputs are declared by predicate instead of attribute display name, because an alias such as <c>Http = Motte.Http</c> makes a name-based match silently drop every endpoint — a failure that is invisible until a route 404s in production.</summary>
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
@@ -116,6 +127,87 @@ public sealed class MotteApplicationEndpointGenerator : IIncrementalGenerator
             return;
         }
 
+        var currentAssemblyName = compilation.AssemblyName;
+        if (currentAssemblyName is not null
+            && currentAssemblyName.EndsWith(ApplicationContractsAssemblySuffix, StringComparison.Ordinal))
+        {
+            // Contracts carry declarations only. Endpoints are emitted in the module's HttpApi assembly so the
+            // contracts project stays free of ASP.NET Core runtime dependencies.
+            return;
+        }
+
+        if (compilation.GetTypeByMetadataName(ApiEnvelopeMetadataName) is null)
+        {
+            // Without the HTTP runtime types in this compilation the generated mappings cannot compile; a
+            // contracts-only library stops here and leaves endpoint generation to its HttpApi assembly.
+            return;
+        }
+
+        var outputAssemblyName = currentAssemblyName ?? "Application";
+        if (candidates.Length > 0)
+        {
+            GenerateForAssembly(
+                context,
+                compilation,
+                candidates,
+                GeneratedSourceHintName,
+                outputAssemblyName,
+                applicationService,
+                dddApplicationService,
+                routeAttribute);
+        }
+
+        if (currentAssemblyName is not null
+            && currentAssemblyName.EndsWith(HttpApiAssemblySuffix, StringComparison.Ordinal))
+        {
+            var contractAssemblyName = currentAssemblyName.Substring(
+                0,
+                currentAssemblyName.Length - HttpApiAssemblySuffix.Length) + ApplicationContractsAssemblySuffix;
+            var contractAssembly = FindReferencedAssembly(compilation, contractAssemblyName);
+            if (contractAssembly is not null)
+            {
+                var contractCandidates = new List<INamedTypeSymbol>();
+                CollectInterfaces(contractAssembly.GlobalNamespace, contractCandidates);
+                if (contractCandidates.Count > 0)
+                {
+                    GenerateForAssembly(
+                        context,
+                        compilation,
+                        contractCandidates,
+                        "MotteApplicationEndpointRegistration."
+                            + GeneratorIdentifiers.ForAssembly(contractAssemblyName)
+                            + ".g.cs",
+                        contractAssemblyName,
+                        applicationService,
+                        dddApplicationService,
+                        routeAttribute);
+                }
+            }
+            else
+            {
+                context.ReportDiagnostic(Diagnostic.Create(
+                    MissingApplicationContractsReference,
+                    Location.None,
+                    currentAssemblyName,
+                    contractAssemblyName));
+            }
+        }
+    }
+
+    private static void GenerateForAssembly(
+        SourceProductionContext context,
+        Compilation compilation,
+        IReadOnlyList<INamedTypeSymbol> candidates,
+        string hintName,
+        string generatedIdentifierAssemblyName,
+        INamedTypeSymbol? applicationService,
+        INamedTypeSymbol? dddApplicationService,
+        INamedTypeSymbol routeAttribute)
+    {
+        var isCrossAssembly = !string.Equals(
+            generatedIdentifierAssemblyName,
+            compilation.AssemblyName,
+            StringComparison.Ordinal);
         var uniqueTypes = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
         var endpoints = new List<EndpointModel>();
 
@@ -191,7 +283,7 @@ public sealed class MotteApplicationEndpointGenerator : IIncrementalGenerator
                     continue;
                 }
 
-                if (!IsAccessibleService(serviceType))
+                if (!IsAccessibleService(serviceType, isCrossAssembly))
                 {
                     ReportInvalidService(context, serviceType, method, "the service interface must be non-generic and accessible to generated code");
                     continue;
@@ -344,12 +436,12 @@ public sealed class MotteApplicationEndpointGenerator : IIncrementalGenerator
             .AppendLine("namespace Motte.AspNetCore.HttpApi;")
             .AppendLine()
             .Append("public static class MotteGenerated")
-            .Append(GeneratorIdentifiers.ForAssembly(compilation.AssemblyName))
+            .Append(GeneratorIdentifiers.ForAssembly(generatedIdentifierAssemblyName))
             .AppendLine("ApplicationEndpointExtensions")
             .AppendLine("{")
             .AppendLine("    /// <summary>Maps application service endpoints discovered by the Motte source generator.</summary>")
             .Append("    public static global::Microsoft.AspNetCore.Routing.IEndpointRouteBuilder Map")
-            .Append(GeneratorIdentifiers.ForAssembly(compilation.AssemblyName))
+            .Append(GeneratorIdentifiers.ForAssembly(generatedIdentifierAssemblyName))
             .AppendLine("ApplicationEndpoints(")
             .Append("        this global::Microsoft.AspNetCore.Routing.IEndpointRouteBuilder ")
             .Append(endpointRouteBuilderName)
@@ -370,7 +462,7 @@ public sealed class MotteApplicationEndpointGenerator : IIncrementalGenerator
             .AppendLine(";")
             .AppendLine("    }")
             .AppendLine("}");
-        context.AddSource(GeneratedSourceHintName, SourceText.From(source.ToString(), Encoding.UTF8));
+        context.AddSource(hintName, SourceText.From(source.ToString(), Encoding.UTF8));
     }
 
 
@@ -420,7 +512,7 @@ public sealed class MotteApplicationEndpointGenerator : IIncrementalGenerator
             && !contract.IsUnboundGenericType
             && !contract.TypeArguments.Any(static argument => argument.TypeKind == TypeKind.Error);
 
-    private static bool IsAccessibleService(INamedTypeSymbol serviceType)
+    private static bool IsAccessibleService(INamedTypeSymbol serviceType, bool requirePublic)
     {
         if (serviceType.Arity != 0)
         {
@@ -429,7 +521,8 @@ public sealed class MotteApplicationEndpointGenerator : IIncrementalGenerator
 
         for (var current = serviceType; current is not null; current = current.ContainingType)
         {
-            if (current.DeclaredAccessibility is not (Accessibility.Public or Accessibility.Internal))
+            if (current.DeclaredAccessibility is not (Accessibility.Public or Accessibility.Internal)
+                || (requirePublic && current.DeclaredAccessibility != Accessibility.Public))
             {
                 return false;
             }
@@ -441,6 +534,47 @@ public sealed class MotteApplicationEndpointGenerator : IIncrementalGenerator
         }
 
         return true;
+    }
+
+    private static IAssemblySymbol? FindReferencedAssembly(Compilation compilation, string assemblyName)
+    {
+        foreach (var assembly in compilation.SourceModule.ReferencedAssemblySymbols)
+        {
+            if (string.Equals(assembly.Name, assemblyName, StringComparison.Ordinal))
+            {
+                return assembly;
+            }
+        }
+
+        return null;
+    }
+
+    private static void CollectInterfaces(INamespaceSymbol scope, List<INamedTypeSymbol> interfaces)
+    {
+        foreach (var member in scope.GetMembers())
+        {
+            if (member is INamespaceSymbol nestedNamespace)
+            {
+                CollectInterfaces(nestedNamespace, interfaces);
+            }
+            else if (member is INamedTypeSymbol type)
+            {
+                CollectTypeInterfaces(type, interfaces);
+            }
+        }
+    }
+
+    private static void CollectTypeInterfaces(INamedTypeSymbol type, List<INamedTypeSymbol> interfaces)
+    {
+        if (type.TypeKind == TypeKind.Interface)
+        {
+            interfaces.Add(type);
+        }
+
+        foreach (var nested in type.GetTypeMembers())
+        {
+            CollectTypeInterfaces(nested, interfaces);
+        }
     }
 
     private static bool IsSupportedMethod(

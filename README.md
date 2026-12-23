@@ -26,7 +26,7 @@ dotnet add package Motte.Caching.QuickRedis # 缓存 provider：由宿主选择
 dotnet add package QuickSql.Providers.PostgreSql  # 数据库驱动由应用侧自装
 ```
 
-包名与命名空间同名，都是一个词：装 `Motte.Authentication.Jwt`，写 `using Motte.Authentication.Jwt;`。例外是 `Motte.Core`——它的类型在 `Motte.Modularity` / `Motte.Options` / `Motte.Results` / `Motte.Conventions` / `Motte.Id` 下；DDD 分层包按层命名空间组织：`Motte.Ddd.Domain[.Shared]` 在 `Motte.Domain.*`，`Motte.Ddd.Application[.Contracts]` 在 `Motte.Application.*`（§4.1 把内核按能力命名空间定为约定）。1.0.0 曾上架二十七颗 `Motte.*`；1.2.0 移除 `Motte.Identity`，1.3.0 新增 `Motte.Ddd.Domain`，1.4.0 新增 `Motte.Ddd.Domain.Shared`、`Motte.Ddd.Application.Contracts`、`Motte.Ddd.Application`，1.5.0 新增 `Motte.AspNetCore.HttpApi.Abstractions`（当前三十六颗），发包口径与实测教训见 [`docs/architecture.md` §4.2](docs/architecture.md)。
+包名与命名空间同名，都是一个词：装 `Motte.Authentication.Jwt`，写 `using Motte.Authentication.Jwt;`。例外是 `Motte.Core`——它的类型在 `Motte.Modularity` / `Motte.Options` / `Motte.Results` / `Motte.Conventions` / `Motte.Id` 下；DDD 分层包按层命名空间组织：`Motte.Ddd.Domain[.Shared]` 在 `Motte.Domain.*`，`Motte.Ddd.Application[.Contracts]` 在 `Motte.Application.*`（§4.1 把内核按能力命名空间定为约定）。1.0.0 曾上架二十七颗 `Motte.*`；1.2.0 移除 `Motte.Identity`，1.3.0 新增 `Motte.Ddd.Domain`，1.4.0 新增 `Motte.Ddd.Domain.Shared`、`Motte.Ddd.Application.Contracts`、`Motte.Ddd.Application`，1.5.0 新增 `Motte.AspNetCore.HttpApi.Abstractions`，1.5.3 新增 `Motte.Idempotency.QuickRedis`（当前三十七颗），发包口径与实测教训见 [`docs/architecture.md` §4.2](docs/architecture.md)。
 名字改过一次是不得已——nuget.org 把 `Atrium.*` 整批 ID 预留了（页面 404、搜索无同名包，推送仍得 409
 “The package ID is reserved”），而”查得到空位”在画廊上并不等于”允许你用”，只能推一颗才知道。更早的 `Spark.*`
 同样因为被占用而放弃。所以现在的口径是：一个词，包名 = 命名空间 = 仓库名。
@@ -70,7 +70,7 @@ app.Run();
 
 模块作者不需要写一串 `AddScoped`。`AddMotteApplication` 在模块配置阶段之后扫描根模块程序集的引用闭包，按三条约定登记：契约上带 `[MotteCollectionContract]` 的收集合服务（权限 provider、租户解析贡献者、种子贡献者、schema 贡献者等）；`I` + 实现名精确匹配的注册为单服务；派生自 `MotteDbContext` 的注册自己。生命周期与顺序的例外写在类上（`[MotteRegisterServices]`），宿主或模块的手写注册始终优先，歧义在组合期抛而不是等运行期赌顺序。
 
-可运行的离线 quick-start 见 [`src/Motte.Sample`](src/Motte.Sample/README.md)：不接数据库和 Redis，`dotnet run` 即可验证模块组合、`UseMottePipeline()`、统一 envelope、`IApplicationService` 的编译期端点生成与 Options 启动校验。
+可运行的离线 quick-start 见 [`samples/Motte.Sample`](samples/Motte.Sample/README.md)：不接数据库和 Redis，`dotnet run` 即可验证模块组合、`UseMottePipeline()`、统一 envelope、`IApplicationService` 的编译期端点生成与 Options 启动校验。
 
 ## 能力一览
 
@@ -92,10 +92,10 @@ app.Run();
 | `Motte.Settings[.QuickSql]` | 声明式设置与覆盖链：用户 → 租户 → 主机 → 部署配置 → 默认，敏感项不回显 |
 | `Motte.AuditLogging` | 四类审计记录（操作/动作/变更/错误）、按名脱敏、与业务同事务提交 |
 | `Motte.EventBus.[Abstractions|Local]` | 领域事件与工作单元相位绑定 |
-| `Motte.Idempotency[.QuickSql]` | `Idempotency-Key` 存储契约与同事务提交的 QuickSql 实现 |
+| `Motte.Idempotency[.QuickSql|.QuickRedis]` | `Idempotency-Key` 存储契约；QuickSql 与业务写同事务提交，QuickRedis 以单键 Lua 原子状态转换跨节点共享（有工作单元时提交后再落完成记录，不与业务写同事务） |
 | `Motte.AspNetCore.HttpApi.Abstractions` | 应用服务/路由/幂等/限流/工作单元元数据契约，不依赖 ASP.NET Core 运行时 |
 | `Motte.AspNetCore[.Crypto|.AuditLogging|.Scalar]` | 统一 envelope、全局异常处理、幂等中间件、可选 API 加解密（RSA 协商 + AES-GCM 请求/响应 + 登录密码字段 RSA）、OpenAPI/Scalar（检测到 Bearer 认证时补充 JWT 文档安全方案）、`MapMotteHealthEndpoints()` 的 liveness/readiness |
-| `Motte.Generators` | 编译期动态 API endpoint、每模块数据库上下文与对象映射注册生成。**不单独安装**：它作为 analyzer 随 `Motte.AspNetCore` 与 `Motte.ObjectMapping.Mapperly` 进来 |
+| `Motte.Generators` | 编译期动态 API endpoint、每模块数据库上下文与对象映射注册生成。**不单独安装**：它作为 analyzer 随 `Motte.AspNetCore.HttpApi.Abstractions`（`Motte.AspNetCore` 通过依赖它传递获得）与 `Motte.ObjectMapping.Mapperly` 进来；拆层时 `*.Application.Contracts` 只引 `HttpApi.Abstractions` 声明契约，端点映射在 `*.HttpApi` 程序集生成 |
 | `Motte.DynamicProxy` | `[MotteProxy]` 编译期接口代理、`IMotteProxyInterceptor` 与 `MotteProxyInvocation`；拦截器由宿主显式注册与排序；独立代理生成器 `Motte.DynamicProxy.Generators` 随本包分发 |
 | `Motte.BlobStoring[.QuickSql]` | 对象存储：服务端生成 key、按元数据行裁决授权、provider 能力声明；本地 provider 离线可用，MinIO / OSS 待活靶（[object-storage.md](docs/object-storage.md)） |
 | `Motte.Validation` / `Motte.ObjectMapping[.Mapperly]` | DataAnnotations 与自定义校验器；显式映射/就地更新契约（`IMotteObjectMapper`/`IMotteObjectUpdater`）与源生成映射 |

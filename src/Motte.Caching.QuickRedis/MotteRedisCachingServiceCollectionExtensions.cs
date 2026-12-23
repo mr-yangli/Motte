@@ -8,6 +8,10 @@ namespace Motte.Caching.QuickRedis;
 /// <summary>Registration helpers for the QuickRedis backed cache.</summary>
 public static class MotteRedisCachingServiceCollectionExtensions
 {
+    // Kept in sync with Motte.Idempotency.QuickRedis: both providers register the shared standalone client
+    // and must reject a second, different configured connection string instead of silently reusing the first.
+    const string RedisConnectionRegistrationKey = "Motte:QuickRedis:ConnectionStringRegistration";
+
     /// <summary>
     /// Uses an existing <see cref="IRedisClient"/> for <see cref="IMotteCache"/>. Creation stays owned by
     /// whoever built the client; this only points the cache at it.
@@ -30,7 +34,7 @@ public static class MotteRedisCachingServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
 
-        services.TryAddSingleton<IRedisClient>(_ => QuickRedisClient.Standalone(connectionString));
+        AddStandaloneRedisClient(services, connectionString);
         return Register(services, static provider => provider.GetRequiredService<IRedisClient>());
     }
 
@@ -45,5 +49,40 @@ public static class MotteRedisCachingServiceCollectionExtensions
         // package without configuring Redis must not end up with a probe it cannot construct.
         services.TryAddEnumerable(ServiceDescriptor.Singleton<Motte.Health.IMotteDependencyProbe, MotteRedisProbe>());
         return services;
+    }
+
+    static void AddStandaloneRedisClient(IServiceCollection services, string connectionString)
+    {
+        var marker = services.LastOrDefault(static descriptor =>
+            descriptor.IsKeyedService
+            && descriptor.ServiceKey is string key
+            && string.Equals(key, RedisConnectionRegistrationKey, StringComparison.Ordinal));
+        if (marker?.KeyedImplementationInstance is Tuple<string, ServiceDescriptor> registration)
+        {
+            var active = services.LastOrDefault(static descriptor =>
+                !descriptor.IsKeyedService && descriptor.ServiceType == typeof(IRedisClient));
+            if (ReferenceEquals(active, registration.Item2))
+            {
+                if (!string.Equals(registration.Item1, connectionString, StringComparison.Ordinal))
+                {
+                    throw new InvalidOperationException(
+                        "Conflicting Redis connection strings were configured for the shared IRedisClient. " +
+                        "Use the same connection string for caching and idempotency, or register IRedisClient explicitly.");
+                }
+
+                return;
+            }
+        }
+
+        if (services.Any(static descriptor =>
+                !descriptor.IsKeyedService && descriptor.ServiceType == typeof(IRedisClient)))
+        {
+            // An explicit host registration owns the client; configured strings do not replace it.
+            return;
+        }
+
+        var client = ServiceDescriptor.Singleton<IRedisClient>(_ => QuickRedisClient.Standalone(connectionString));
+        services.Add(client);
+        services.AddKeyedSingleton(RedisConnectionRegistrationKey, Tuple.Create(connectionString, client));
     }
 }

@@ -435,18 +435,87 @@ public sealed class MotteApplicationEndpointGeneratorTests
         Assert.Contains("IItemsService", generated, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Generator_EmitsReferencedApplicationContractsInHttpApiAssembly()
+    {
+        const string contractsSource = """
+            using System.Threading;
+            using System.Threading.Tasks;
+            using Microsoft.AspNetCore.Mvc;
+            using Motte.AspNetCore.HttpApi;
+
+            namespace Demo
+            {
+                public interface IDemoService : IApplicationService
+                {
+                    [MotteRoute("GET", "/demo/{id}")]
+                    Task<string> GetAsync([FromRoute] int id, CancellationToken cancellationToken);
+                }
+            }
+            """;
+
+        var contractsCompilation = CreateCompilation("Demo.Application.Contracts", contractsSource);
+        var contractsGeneration = RunGenerator(contractsCompilation).GetRunResult();
+        Assert.DoesNotContain(contractsGeneration.Results, static result => result.GeneratedSources.Length > 0);
+
+        using var stream = new MemoryStream();
+        var emit = contractsCompilation.Emit(stream);
+        Assert.True(emit.Success, string.Join(Environment.NewLine, emit.Diagnostics));
+        stream.Position = 0;
+        var contractsReference = MetadataReference.CreateFromStream(stream);
+        var httpApiCompilation = CreateCompilation(
+            "Demo.HttpApi",
+            "// The HTTP API assembly owns endpoint generation for its application contracts.",
+            contractsReference);
+        Assert.NotNull(httpApiCompilation.GetTypeByMetadataName("Demo.IDemoService"));
+        Assert.NotNull(httpApiCompilation.GetTypeByMetadataName("Motte.AspNetCore.HttpApi.MotteRouteAttribute"));
+        var generated = RunGenerator(httpApiCompilation).GetRunResult();
+
+        Assert.DoesNotContain(generated.Diagnostics, static diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+        var source = Assert.Single(Assert.Single(generated.Results).GeneratedSources).SourceText.ToString();
+        Assert.Contains("MapDemoApplicationContractsApplicationEndpoints", source);
+        Assert.Contains("global::Demo.IDemoService", source);
+        Assert.Contains("/demo/{id}", source);
+    }
+
+    [Fact]
+    public void Generator_ReportsHttpApiAssemblyWithoutReferencedApplicationContracts()
+    {
+        var compilation = CreateCompilation(
+            "Demo.HttpApi",
+            "// The HTTP API assembly forgot to reference Demo.Application.Contracts.");
+
+        var result = RunGenerator(compilation).GetRunResult();
+
+        var diagnostic = Assert.Single(result.Diagnostics, static item => item.Id == "MOTTEAPI008");
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Contains("Demo.HttpApi", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("Demo.Application.Contracts", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
     private static GeneratorDriver RunGenerator(string source)
+        => RunGenerator(CreateCompilation("MotteApplicationEndpointGeneratorTests", source));
+
+    private static CSharpCompilation CreateCompilation(
+        string assemblyName,
+        string source,
+        params MetadataReference[] additionalReferences)
     {
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
             .Split(Path.PathSeparator)
-            .Select(path => MetadataReference.CreateFromFile(path));
-        var compilation = CSharpCompilation.Create(
-            "MotteApplicationEndpointGeneratorTests",
+            .Select(path => MetadataReference.CreateFromFile(path))
+            .Concat(additionalReferences);
+        return CSharpCompilation.Create(
+            assemblyName,
             [CSharpSyntaxTree.ParseText(
                 source,
                 new CSharpParseOptions(LanguageVersion.Preview))],
             references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+    }
+
+    private static GeneratorDriver RunGenerator(Compilation compilation)
+    {
         GeneratorDriver driver = CSharpGeneratorDriver.Create(
             [new MotteApplicationEndpointGenerator().AsSourceGenerator()],
             parseOptions: new CSharpParseOptions(LanguageVersion.Preview));

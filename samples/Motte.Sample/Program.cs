@@ -15,7 +15,7 @@ using System.ComponentModel.DataAnnotations;
 //   · UseMottePipeline() 一行排好 correlation / 租户解析 / 异常处理等中间件
 //   · 端点用 MotteResult + ToApiResult 输出统一 envelope，异常由框架 envelope 处理
 //   · Options 从 Sample:Greeting 绑定并在启动时校验（配置错了就拒绝启动，而不是等第一个请求）
-// 运行：dotnet run --project src/Motte.Sample/Motte.Sample.csproj
+// 运行：dotnet run --project samples/Motte.Sample/Motte.Sample.csproj
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -27,6 +27,7 @@ builder.Services.AddMotteOptions<SampleOptions>(builder.Configuration)
 var app = builder.Build();
 
 app.UseMottePipeline();
+await app.InitializeMotteApplicationAsync();
 
 app.MapGet("/ping", (HttpContext context) =>
     MotteResult<string>.Success("pong").ToApiResult(context));
@@ -95,6 +96,8 @@ sealed class SampleHostModule : MotteModule
         CancellationToken cancellationToken)
     {
         Console.WriteLine($"[Motte.Sample] 已初始化根模块 {context.StartupModuleType.Name}");
+        // 显式初始化时管线尚可组装：模块可以在初始化里直接加 middleware 或映射端点。
+        context.GetEndpointRouteBuilder().MapGet("/module-mapped", () => "mapped during module initialization");
         return ValueTask.CompletedTask;
     }
 }

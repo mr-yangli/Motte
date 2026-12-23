@@ -2,7 +2,7 @@
 
 一个业务模块（订单、库存、工单……）该写哪些文件、哪些事**不用写**。规则全部来自代码里的约定扫描与源生成器，不是建议的写法：违反约定不会报错，只会**静默不生效**，所以这份清单当检查表用。
 
-离线可跑的最小宿主见 [`src/Motte.Sample`](../src/Motte.Sample/README.md)；框架自身的模块（`src/Motte.Settings.QuickSql` 等）就是最贴近的范例。
+离线可跑的最小宿主见 [`samples/Motte.Sample`](../samples/Motte.Sample/README.md)；框架自身的模块（`src/Motte.Settings.QuickSql` 等）就是最贴近的范例。
 
 ## 一个模块最少要写的东西
 
@@ -17,7 +17,7 @@ Shop.Orders/
   Migrations/2026_12_08__add_orders.sql   # 需要脚本时（嵌入资源）
 ```
 
-`Shop.Orders.csproj` 引 `Motte.AspNetCore`（含 HttpApi 侧）与 `Motte.QuickSql`（持久层）就够了——端点与映射是编译期生成的，不是运行时反射，而生成器就装在 `Motte.AspNetCore` 这颗包的 `analyzers/dotnet/cs/` 里，装包即生效，**不要**再写 `dotnet add package Motte.Generators`：那颗 ID 从没上架，只会得到 NU1101。只有本仓内部的工程（还有想额外带上一代生成器的宿主）才用 `<ProjectReference Include="..\Motte.Generators\Motte.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />`，因为工程引用不会像包那样自动带 analyzer。签名不合规矩时生成器给的是编译错误（`MOTTEAPI001`/`003`），不是静默少一条路由。
+`Shop.Orders.csproj` 引 `Motte.AspNetCore`（含 HttpApi 侧）与 `Motte.QuickSql`（持久层）就够了——端点与映射是编译期生成的，不是运行时反射，而生成器装在 `Motte.AspNetCore.HttpApi.Abstractions` 这颗包的 `analyzers/dotnet/cs/` 里（`Motte.AspNetCore` 依赖它，装 `Motte.AspNetCore` 同样会传递获得）。按层拆项目时，`*.Application.Contracts` 只引 `Motte.AspNetCore.HttpApi.Abstractions` 承载契约与路由元数据，不再引 `Motte.AspNetCore` 或 ASP.NET Core 运行时；`*.HttpApi` 引 `Motte.AspNetCore` 并引用本模块的 `*.Application.Contracts`，生成器会在 `*.HttpApi` 程序集里扫描该契约程序集并生成 `Map<ContractAssembly>ApplicationEndpoints()`（例如 `MapOrdersApplicationContractsApplicationEndpoints()`），契约程序集本身不产出映射代码。装包即生效，**不要**再写 `dotnet add package Motte.Generators`：那颗 ID 从没上架，只会得到 NU1101。只有本仓内部的工程（还有想额外带上一代生成器的宿主）才用 `<ProjectReference Include="..\Motte.Generators\Motte.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />`，因为工程引用不会像包那样自动带 analyzer。签名不合规矩时生成器给的是编译错误（`MOTTEAPI001`/`003`），不是静默少一条路由；`*.HttpApi` 没有直接引用本模块的 `*.Application.Contracts` 时报 `MOTTEAPI008`。
 
 业务模块里只要声明了 `[Table]` 实体，还要自己也引一颗 `QuickSql.Generators`（版本与本仓的 `QuickSql.*` 对齐）：QuickSql 12 起实体元数据只来自源生成器，缺这颗引用时编译能过，第一次走 ORM 才会报“实体不在生成事实册里”。它还会生成一个无 XML 注释的公共持有类型，开 `TreatWarningsAsErrors` 的工程需同时把 `CS1591` 加进 `NoWarn`。`MotteReleaseConsistencyTests` 扫 `src/` 守卫这条引用。
 
@@ -28,7 +28,7 @@ Shop.Orders/
 public sealed class OrdersModule : MotteModule;
 ```
 
-空类是合法的，也是最常见的形态：`MotteSettingsQuickSqlModule` 就是这样一颗（"加这个模块本身就是全部注册"）。需要动手时才覆写阶段：`PreConfigureServices` 里不许解析容器；`ConfigureServices` 是唯一能改 `Services` 的阶段；应用级装配放 `OnApplicationInitializationAsync`。宿主只在自己的根模块上 `[DependsOn(typeof(OrdersModule))]`，`AddMotteApplication<TRoot>` 按依赖图排序执行。
+空类是合法的，也是最常见的形态：`MotteSettingsQuickSqlModule` 就是这样一颗（"加这个模块本身就是全部注册"）。需要动手时才覆写阶段：`PreConfigureServices` 里不许解析容器；`ConfigureServices` 是唯一能改 `Services` 的阶段；应用级装配放 `OnApplicationInitializationAsync`——需要 middleware 或模块端点时用 `Motte.AspNetCore` 的 `context.GetApplicationBuilder()` / `context.GetEndpointRouteBuilder()`，宿主在 `UseMottePipeline()` 之后、启动前 `await app.InitializeMotteApplicationAsync()`，模块初始化才能在管线尚可组装时拿到这些 builder（不调用仍由 hosted service 在启动时初始化，此时拿不到）。宿主只在自己的根模块上 `[DependsOn(typeof(OrdersModule))]`，`AddMotteApplication<TRoot>` 按依赖图排序执行。
 
 ### 2. 会话与实体
 
@@ -53,7 +53,7 @@ public sealed class OrdersModule : MotteModule;
 
 ### 4. 端点
 
-把契约接口写成 `IOrderAppService : IApplicationService`，方法上的路由/幂等/限流用属性表达（`[MotteRoute]`、`[MotteIdempotent]`、`[MotteRateLimit]`、`[MotteApiOperation]`），`[Authorize]` 写在接口上会被继承。`IApplicationService` 既可以来自 `Motte.AspNetCore.HttpApi`，也可以来自 `Motte.Ddd.Application.Contracts`（`Motte.Application.Services`）；生成器两者都识别。**接口不派生 `IApplicationService` 就没有端点**——生成器给诊断而不是静默跳过。DTO 上的 DataAnnotations 会被递归校验并回结构化 400，标量参数上的校验特性同样进端点。
+把契约接口写成 `IOrderAppService : IApplicationService`，方法上的路由/幂等/限流用属性表达（`[MotteRoute]`、`[MotteIdempotent]`、`[MotteRateLimit]`、`[MotteApiOperation]`），`[Authorize]` 写在接口上会被继承。`IApplicationService` 既可以来自 `Motte.AspNetCore.HttpApi`，也可以来自 `Motte.Ddd.Application.Contracts`（`Motte.Application.Services`）；生成器两者都识别。**接口不派生 `IApplicationService` 就没有端点**——生成器给诊断而不是静默跳过。DTO 上的 DataAnnotations 会被递归校验并回结构化 400，标量参数上的校验特性同样进端点。契约放在独立的 `*.Application.Contracts` 时，映射方法生成在 `*.HttpApi` 程序集里，由该模块的 `HttpApiModule.OnApplicationInitializationAsync` 通过 `context.GetEndpointRouteBuilder().Map...ApplicationEndpoints()` 注册。
 
 应用层可直接继承 `Motte.Ddd.Application` 的 `ApplicationService` / `ReadOnlyAppService` / `CrudAppService`：基类构造接收 `IServiceProvider`，提供当前租户/用户、UoW、ID 生成、`CheckPolicyAsync`（基于 `IMottePermissionChecker`，拒绝时抛 `MotteForbiddenException`）以及 `Map`/`Map(source, destination)`；映射与就地更新分别通过 `IMotteObjectMapper<,>`、`IMotteObjectUpdater<,>` 由 Mapperly 编译期生成并注册。DTO 与分页输入来自 `Motte.Ddd.Application.Contracts`（审计字段采用 Motte.Data 的 `CreationTime`/`CreatorId`/`ModificationTime`/`ModifierId`/`IsDeleted`/`DeletedAt`），分页扩展 `PageBy` 面向 QuickSql `IQuery<T>`。
 
@@ -75,7 +75,7 @@ context.Bind<OrdersOptions>("Shop:Orders");     // 想换节名就点名
 - **手写 DI**。契约上带 `[MotteCollectionContract]` 的收集合服务（权限 provider、租户解析贡献者、种子/结构贡献者、保留参与方、管线贡献者、`IMotteDependencyProbe`…）由扫描登记；`I` + 实现名精确匹配的注册为单服务；顺序敏感用 `[MotteRegisterServices(Order = n)]`，生命周期冲突在组合期抛。
 - **健康探针的接线**。模块要让自己被 `/health/ready` 问到，只需实现 `IMotteDependencyProbe`（`Name` + 一次廉价读）：宿主调 `MapMotteHealthEndpoints()` 就收集到全部贡献者，返回体只出现探针名，你写的失败文本进日志。别在探针里建表、迁移或重试到底——它在每次负载均衡轮询里跑。**例外**：探针问的依赖是可选的（没配连接串就不该被问），别靠扫描——扫描按程序集闭包收，宿主只是引用了你的包也会被登记。照 `MotteQuickSqlProbe` 那样标 `[MotteRegisterServices(Ignore = true)]`，在依赖真正注册的那一刻登记。
 - **宿主里的注册样板**。`AddMotteApplication<TRoot>()` 之后，`builder.Services` 一行数据访问代码都不必写：QuickSql 可由 `Motte:QuickSql` 配置装配，缓存 provider 由宿主选一颗（`Motte.Caching.QuickRedis`）。
-- **`Use...` 排序**。自带 middleware 的包各交一个 `IMottePipelineContributor`，宿主一行 `app.UseMottePipeline()`。
+- **`Use...` 排序**。自带 middleware 的包各交一个 `IMottePipelineContributor`，宿主一行 `app.UseMottePipeline()`。模块初始化里经 `GetApplicationBuilder()` 加的 middleware 落在全部框架步骤之后，适合模块自己的附加处理；要卡在认证、租户、限流之间仍走贡献者。
 
 ## 什么时候必须显式注册
 

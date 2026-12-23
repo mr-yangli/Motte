@@ -23,7 +23,9 @@ public static class MottePipelineApplicationBuilderExtensions
     /// <para>
     /// Endpoints are mapped afterwards as usual (<c>Map...ApplicationEndpoints()</c>). With
     /// <c>WebApplication</c> that is all it takes; a host built on <see cref="IApplicationBuilder"/> directly
-    /// adds <c>UseEndpoints</c> itself.
+    /// adds <c>UseEndpoints</c> itself. A host whose modules add middleware or map endpoints from
+    /// <c>OnApplicationInitializationAsync</c> awaits <c>InitializeMotteApplicationAsync()</c> after this call,
+    /// so initialization runs while the pipeline can still accept them.
     /// </para>
     /// </remarks>
     /// <param name="application">The application builder.</param>

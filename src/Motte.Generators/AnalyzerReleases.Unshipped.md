@@ -11,3 +11,4 @@ MOTTEAPI002 | Motte.HttpApi | Error | More than one application service method d
 MOTTEAPI003 | Motte.HttpApi | Error | Application service parameter has missing or conflicting binding metadata.
 MOTTEAPI004 | Motte.HttpApi | Error | Payload protection requires one explicitly bound request body.
 MOTTEAPI005 | Motte.HttpApi | Error | Rate-limit policy name is empty or missing.
+MOTTEAPI008 | Motte.HttpApi | Error | HttpApi assembly must directly reference its application contracts assembly.

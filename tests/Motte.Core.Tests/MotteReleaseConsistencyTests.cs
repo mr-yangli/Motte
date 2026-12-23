@@ -81,7 +81,7 @@ public sealed class MotteReleaseConsistencyTests
 
         Assert.False(carriers.Length == 0, "No packable project packs Motte.Generators into analyzers/dotnet/cs;"
             + " every consumer would silently stop generating endpoints (verified by MOTTEAPI001 in a scratch app).");
-        Assert.Contains("Motte.AspNetCore", carriers);
+        Assert.Contains("Motte.AspNetCore.HttpApi.Abstractions", carriers);
         Assert.Contains("Motte.DynamicProxy", carriers);
     }
 
@@ -115,8 +115,13 @@ public sealed class MotteReleaseConsistencyTests
 
     private static IReadOnlyList<SrcProject> PackableProjects()
     {
-        var src = Path.Combine(RepoRoot.FullName, "src");
-        return Directory.GetFiles(src, "*.csproj", SearchOption.AllDirectories)
+        var roots = new[]
+        {
+            Path.Combine(RepoRoot.FullName, "src"),
+            Path.Combine(RepoRoot.FullName, "samples"),
+        };
+        return roots
+            .SelectMany(root => Directory.GetFiles(root, "*.csproj", SearchOption.AllDirectories))
             .Select(path =>
             {
                 var text = File.ReadAllText(path);

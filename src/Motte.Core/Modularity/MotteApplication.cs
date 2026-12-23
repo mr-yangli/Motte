@@ -29,7 +29,10 @@ public sealed class MotteApplication : IAsyncDisposable
     /// <summary>Root module the graph was built from.</summary>
     public Type StartupModuleType { get; }
 
-    /// <summary>Runs the three initialization phases across every module. Idempotent: a second call does nothing, because a host may be started once by the runtime and touched again by tests.</summary>
+    /// <summary>Whether all three initialization phases have completed successfully.</summary>
+    public bool IsInitialized { get; private set; }
+
+    /// <summary>Runs the three initialization phases across every module. Initialization is one-shot: a second call throws, because a host that already initialized its modules would otherwise run startup work twice.</summary>
     public async ValueTask InitializeAsync(CancellationToken cancellationToken = default)
     {
         await _lifecycleGate.WaitAsync(cancellationToken);
@@ -60,6 +63,7 @@ public sealed class MotteApplication : IAsyncDisposable
                 "post-initialization",
                 cancellationToken);
 
+            IsInitialized = true;
             LogComposition();
         }
         finally

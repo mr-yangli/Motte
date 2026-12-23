@@ -45,6 +45,7 @@
     <ProjectReference Include="..\..\src\Motte.EventBus.RabbitMq\Motte.EventBus.RabbitMq.csproj" />
     <ProjectReference Include="..\..\src\Motte.Idempotency\Motte.Idempotency.csproj" />
     <ProjectReference Include="..\..\src\Motte.Idempotency.QuickSql\Motte.Idempotency.QuickSql.csproj" />
+    <ProjectReference Include="..\..\src\Motte.Idempotency.QuickRedis\Motte.Idempotency.QuickRedis.csproj" />
     <ProjectReference Include="..\..\src\Motte.QuickSql\Motte.QuickSql.csproj" />
     <ProjectReference Include="..\..\src\Motte.Authorization.Abstractions\Motte.Authorization.Abstractions.csproj" />
     <ProjectReference Include="..\..\src\Motte.Authorization\Motte.Authorization.csproj" />

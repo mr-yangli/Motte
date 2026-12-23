@@ -32,6 +32,7 @@
     <Project Path="src/Motte.Settings.QuickSql/Motte.Settings.QuickSql.csproj" />
     <Project Path="src/Motte.Idempotency/Motte.Idempotency.csproj" />
     <Project Path="src/Motte.Idempotency.QuickSql/Motte.Idempotency.QuickSql.csproj" />
+    <Project Path="src/Motte.Idempotency.QuickRedis/Motte.Idempotency.QuickRedis.csproj" />
     <Project Path="src/Motte.MultiTenancy.Abstractions/Motte.MultiTenancy.Abstractions.csproj" />
     <Project Path="src/Motte.MultiTenancy/Motte.MultiTenancy.csproj" />
     <Project Path="src/Motte.Authorization.Abstractions/Motte.Authorization.Abstractions.csproj" />
@@ -54,6 +55,6 @@
     <Project Path="tests/Motte.Core.Tests/Motte.Core.Tests.csproj" />
   </Folder>
   <Folder Name="/samples/">
-    <Project Path="src/Motte.Sample/Motte.Sample.csproj" />
+    <Project Path="samples/Motte.Sample/Motte.Sample.csproj" />
   </Folder>
 </Solution>

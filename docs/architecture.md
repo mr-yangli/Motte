@@ -106,7 +106,7 @@ RabbitMQ、身份模块、对象存储 provider、框架本身都应作为**新�
 1. `PreConfigureServices`：依赖模块可覆写默认选项/约定，禁止在此阶段解析尚未构建的容器。
 2. `ConfigureServices`：注册模块服务、选项、生成器产物和 provider。
 3. `PostConfigureServices`：完成依赖其他模块注册结果的装配；校验配置和必需 provider。
-4. 容器构建后按依赖序执行 `OnPreApplicationInitialization`、`OnApplicationInitialization`、`OnPostApplicationInitialization`；框架异步启动路径提供对应的 `Async` 入口。
+4. 容器构建后按依赖序执行 `OnPreApplicationInitialization`、`OnApplicationInitialization`、`OnPostApplicationInitialization`；框架异步启动路径提供对应的 `Async` 入口。Web 宿主在 `UseMottePipeline()` 之后、启动之前调用 `await app.InitializeMotteApplicationAsync()`，把模块初始化放在管线仍可配置的阶段，模块即可经 `MotteApplicationContextExtensions` 的 `GetApplicationBuilder()` / `GetEndpointRouteBuilder()` 加 middleware 或映射端点（与 ABP 的 `InitializeApplication` 同形）；不调用时由 `MotteApplicationHostedService` 在宿主启动时初始化，此时没有 app builder 可拿。
 5. 关闭时按依赖逆序调用 `OnApplicationShutdown`（及其异步入口），停止接收新工作并在有界时间内 drain/取消后台消费者。
 
 启动器在首次业务流量前校验缺失依赖、重复模块 ID、依赖环与配置错误。运行期服务不得自行创建第二个根 DI 容器；后台消费者每条消息建立独立 DI scope。
@@ -238,7 +238,7 @@ framework/
 - 保留独立的 `Motte.Security` 公共安全模块；它定义 `ICurrentUser` 等跨身份、认证和授权使用的安全抽象，不替代这些具体模块。
 - 1.2.0 起身份模型（用户/角色/凭证/refresh token/租户成员校验）不再由框架包提供，应用层按同一职责边界自行承接；框架只保留 `Motte.Authentication.Jwt` 与权限契约。
 - 多租户分为无 Web/ORM 依赖的 `MultiTenancy.Abstractions` 与实现模块；HTTP 请求解析放在通用 `Motte.AspNetCore`，QuickSql 的租户过滤和连接路由由 `Motte.QuickSql` 接入，不另拆仅供单一 Host 使用的 provider 包。
-- `Motte.Generators` 是构建期 analyzer，不是运行时模块，也不单独成包：它随需要它的包（`Motte.AspNetCore`、`Motte.ObjectMapping.Mapperly`）落到 `analyzers/dotnet/cs/`；各项目只启用自己用到的生成器功能。`Motte.DynamicProxy` 使用独立分析器 `Motte.DynamicProxy.Generators`，只随该包分发，避免与另外两颗包携带的 `Motte.Generators` 重名重复加载。`Motte.Authentication.Jwt` 自身以 analyzer 引用这两个生成器，把 endpoint 与 `[MotteProxy]` 接口的代理编进包内。
+- `Motte.Generators` 是构建期 analyzer，不是运行时模块，也不单独成包：它随需要它的包（`Motte.AspNetCore.HttpApi.Abstractions`、`Motte.ObjectMapping.Mapperly`）落到 `analyzers/dotnet/cs/`；`Motte.AspNetCore` 依赖 `Motte.AspNetCore.HttpApi.Abstractions`，因此装 `Motte.AspNetCore` 的消费者仍通过传递依赖拿到生成器，且不会出现两颗包各带一份同名分析器的重复加载。各项目只启用自己用到的生成器功能。端点生成器只在具备 HTTP 运行时类型的程序集产出映射：`*.Application.Contracts` 只声明契约与路由元数据，同模块的 `*.HttpApi` 引用它后，生成器扫描该契约程序集并生成基于契约程序集命名的 `Map<ContractAssembly>ApplicationEndpoints()`；宿主工程内直接声明契约也照旧在宿主生成。`Motte.DynamicProxy` 使用独立分析器 `Motte.DynamicProxy.Generators`，只随该包分发，避免与 `Motte.Generators` 重名重复加载。`Motte.Authentication.Jwt` 自身以 analyzer 引用这两个生成器，把 endpoint 与 `[MotteProxy]` 接口的代理编进包内。
 - provider 包仅在启用对应 provider 时引用；不要以 `Infrastructure` 或 `Common` 作为所有实现项目的兜底命名。
 
 这些是逻辑模块边界，不要求 v1 就发布二十多个 NuGet 包。可以先少量程序集承载多个模块，待依赖稳定后再按同一命名约定拆包。
@@ -595,7 +595,7 @@ public override void ConfigureServices(MotteModuleContext context)
 
 框架的“动态 API”定义为：符合约定的应用服务方法不需要手写 Controller，由编译器生成 Minimal API endpoint 映射代码。不是使用运行时 `Reflection.Emit` 动态造 Controller。
 
-源生成器扫描当前编译中的 `IApplicationService` 契约。首版通过 `[MotteRoute("GET", "/api/users/{id}")]` 声明路由，并生成按 consumer 程序集名区分的 Minimal API 扩展（例如 `Acme.Shop.Orders.HttpApi` 生成 `MapAcmeShopOrdersHttpApiApplicationEndpoints()`），避免不同模块程序集生成同名扩展：
+源生成器在 `*.HttpApi` 程序集里扫描其直接引用的 `<prefix>.Application.Contracts` 契约（契约程序集自身只做声明、不产出映射代码），并生成按契约程序集名区分的 Minimal API 扩展（例如 `Acme.Shop.Orders.HttpApi` 引 `Acme.Shop.Orders.Application.Contracts` 后生成 `MapAcmeShopOrdersApplicationContractsApplicationEndpoints()`），缺这条直接引用时报 `MOTTEAPI008`；直接在宿主工程内声明契约并引用 `Motte.AspNetCore` 时仍扫描当前编译。这样不同模块程序集不会生成同名扩展：
 
 - 显式 HTTP 方法和 route template、endpoint 名称及 `MapMethods` 注册代码。
 - 用 `[FromRoute]`、`[FromQuery]`、`[FromBody]`、`[FromServices]` 标注参数绑定；未标注的参数（除 `CancellationToken` 外）会产生编译诊断。route placeholder 必须与 route 参数匹配，Body 参数最多一个；参数的编译期默认值会保留到生成的 handler。
@@ -632,7 +632,7 @@ Forwarded headers / request limits
 
 ### 6.2.1 管线贡献者（已实现）
 
-宿主只写一行 `application.UseMottePipeline()`，不再手工排 `Use...` 序列。每个自带 middleware 的包提供一个 `IMottePipelineContributor`：约定扫描登记它（`[MotteCollectionContract(Singleton)]`），`UseMottePipeline()` 按 `Order` 升序执行（`OrderBy` 稳定，同序保持注册序）。位置的唯一真值是 `MottePipelineOrder` 常量：认证 100 → 租户解析 200 → 授权 300 → 限流 400 → API 加密 500 → 审计 600 → 幂等 700 → 内层异常处理 800 → OpenAPI 900，间隔 100 以便宿主贡献者插到两个框架步骤之间。这与 §6.2 的因果一致：租户解析要读已验证主体里的 claim，API 加密必须先解密幂等才有稳定摘要，审计要在主体与租户已解析、响应尚未写出时记录。
+宿主只写一行 `application.UseMottePipeline()`，不再手工排 `Use...` 序列。每个自带 middleware 的包提供一个 `IMottePipelineContributor`：约定扫描登记它（`[MotteCollectionContract(Singleton)]`），`UseMottePipeline()` 按 `Order` 升序执行（`OrderBy` 稳定，同序保持注册序）。位置的唯一真值是 `MottePipelineOrder` 常量：认证 100 → 租户解析 200 → 授权 300 → 限流 400 → API 加密 500 → 审计 600 → 幂等 700 → 内层异常处理 800 → OpenAPI 900，间隔 100 以便宿主贡献者插到两个框架步骤之间。这与 §6.2 的因果一致：租户解析要读已验证主体里的 claim，API 加密必须先解密幂等才有稳定摘要，审计要在主体与租户已解析、响应尚未写出时记录。模块的 `OnApplicationInitializationAsync` 里也可以经 `context.GetApplicationBuilder()` 追加 middleware、或用 `context.GetEndpointRouteBuilder()` 映射端点，前提是宿主在 `UseMottePipeline()` 之后调用 `await app.InitializeMotteApplicationAsync()`；这样追加的 middleware 位于全部框架步骤之后，需要固定安全位置的步骤仍应实现 `IMottePipelineContributor`。
 
 贡献者自己判断是否生效（`MottePipelineContext.IsEnabled(bool?, Type)` 三态开关 + 宿主是否注册了该服务），不生效就原样返回。**注册过 ≠ 配好了**：只要程序集被引用，约定扫描就会登记它的服务，而"服务已登记"与"服务的依赖能建起来"是两件事——审计 writer 需要 `QuickSqlOrm`，一个只引用不配库的宿主会在每个请求上抛解析异常。所以带存储依赖的步骤用 `IsResolvable` 在组合期探一次：宿主显式要求过（开关为 true）而建不起来，就在启动时报错说清缺什么；没要求过、只是程序集在路径上，则跳过并记一条 warning 说明少了哪一步、为什么少（沉默缺席会表现成"审计表一直是空的"，追查起来是一下午）。需要映射端点的贡献者通过 `context.MapEndpoints(...)` 登记，统一在全部贡献者跑完后应用；此时 `IApplicationBuilder` 不是 `IEndpointRouteBuilder` 会一次性报错并说明改法，而不是让每个贡献者各报一次。
 
@@ -711,7 +711,8 @@ if (app.Environment.IsDevelopment())
 - `[MotteIdempotent]` 仅为选定写 endpoint 启用 `Idempotency-Key`。Host 必须调用 `AddMotteIdempotency()`，并注册 `IMotteIdempotencyStore` 与 `IMotteIdempotencyPartitionResolver`；缺失 key 返回 400、处理中或同 key 不同请求返回 409、store 故障 fail-closed 返回 503。partition resolver 必须使用已认证主体/已验证 tenant 等受信任 scope；store 要原子比较 SHA-256 请求摘要并获取 key。摘要绑定 method、Host、escaped path/query、Content-Type、Accept/Accept-Encoding/Accept-Language/Content-Encoding 与有界请求 body；默认请求/响应 body 上限各 1 MiB，配置上限各 64 MiB。响应快照重放 status、body、Content-Type 及有限的安全 header；不支持 `Set-Cookie` 响应。
 - 工作单元在有 pre-commit 回调时会**再保存一遍参与者**（回调本身可能产生新写，审计器就靠这一趟落盘），所以**一次性**的参与者必须自己幂等：`CompletionParticipant` 记住已经写过，第二趟直接跳过。否则第二次 `UPDATE … WHERE Status = InProgress` 影响 0 行被判成租约失效，一笔本来正确的业务写被回滚，而幂等键还被占着。规则写在 `MotteQuickSqlUnitOfWork.CommitAsync` 的注释里，用例是 `PreCommitWorkDoesNotReplayTheCompletionParticipant`。
 - store 的完成记录必须与业务写入处于同一个数据库事务，避免“业务已写但未记录幂等键”。不提供内存成功回退，也不能把自定义 store 宣称为跨消息代理的 exactly-once 保证。**两个时长已经分开**：`InProgressLease`（默认 5 分钟）只管一次声明能占多久，`RetentionPeriod`（默认 24 小时）管已完成响应可重放多久。此前两者共用保留期，崩溃或失败的请求会把自己的 key 锁一整天，而 409 又让客户端几十秒后回来重试，自相矛盾。endpoint 抛异常时 middleware 调 `ReleaseAsync` 主动交还 key（按 lease 条件删除，只有持有者能删，输掉竞争的重复请求不会误删赢家的记录）；响应超限与提交失败同样释放。
-- 持久化契约位于 `Motte.Idempotency`，provider 位于 `Motte.Idempotency.QuickSql`。当请求中注册了 `Motte.Uow` 适配器时，idempotency middleware 在成功获取 key 后打开外层工作单元：endpoint 通过 `IMotteUnitOfWorkManager.Current` 登记业务 context，store 的 `CompleteAsync` 登记完成记录，middleware 统一提交。**没有落成结果的那些情况一律回滚并交还 key**：端点抛出、响应超限、存储写失败、提交失败，以及端点最终返回 5xx——异常处理中间件在幂等中间件之内，所以一个坏掉的端点到这里已经变成 5xx envelope 而不是异常，把它当成功存下来等于同时犯两个错：提交了回滚本该抹掉的写，并把一次故障钉成 24 小时内可重放的答复。交还放在边界结算**之后**（先提交或回滚、再删），因为获取本来就是脱离 ambient 事务自提交的，删除若还在那条将回滚的事务里做，key 会白占一个租约。没有 UoW 适配器时仍使用存储自身的事务语义，但不承诺与业务写入同事务。获取 key 使用主键插入或带 lease 条件的更新，不做长时间持有事务。`ReleaseAsync` 只删 in-progress 且 lease 匹配的行，所以释放一个已经完成或已被别人接手的 key 是无操作。**边界选项由 `MotteUnitOfWorkRejection.ResolveBoundary` 统一算**：读端点 metadata、再落 `Motte:HttpApi` 约定，两个 owner（filter 与 middleware）共用同一份，否则幂等端点声明的 `Transaction`/`Isolation` 会被静默丢弃。
+- 持久化契约位于 `Motte.Idempotency`，provider 位于 `Motte.Idempotency.QuickSql` 与 `Motte.Idempotency.QuickRedis`。当请求中注册了 `Motte.Uow` 适配器时，idempotency middleware 在成功获取 key 后打开外层工作单元：endpoint 通过 `IMotteUnitOfWorkManager.Current` 登记业务 context，store 的 `CompleteAsync` 登记完成记录，middleware 统一提交。**没有落成结果的那些情况一律回滚并交还 key**：端点抛出、响应超限、存储写失败、提交失败，以及端点最终返回 5xx——异常处理中间件在幂等中间件之内，所以一个坏掉的端点到这里已经变成 5xx envelope 而不是异常，把它当成功存下来等于同时犯两个错：提交了回滚本该抹掉的写，并把一次故障钉成 24 小时内可重放的答复。交还放在边界结算**之后**（先提交或回滚、再删），因为获取本来就是脱离 ambient 事务自提交的，删除若还在那条将回滚的事务里做，key 会白占一个租约。没有 UoW 适配器时仍使用存储自身的事务语义，但不承诺与业务写入同事务。获取 key 使用主键插入或带 lease 条件的更新，不做长时间持有事务。`ReleaseAsync` 只删 in-progress 且 lease 匹配的行，所以释放一个已经完成或已被别人接手的 key 是无操作。**边界选项由 `MotteUnitOfWorkRejection.ResolveBoundary` 统一算**：读端点 metadata、再落 `Motte:HttpApi` 约定，两个 owner（filter 与 middleware）共用同一份，否则幂等端点声明的 `Transaction`/`Isolation` 会被静默丢弃。
+- **QuickRedis provider 的语义边界**：每个 partition+operation+key 占一个 Redis 哈希（指纹、状态、租约、响应字段与原始字节 body），获取/完成/释放都是单键 Lua 脚本，状态判断与写入在一条服务端命令里完成，并发重试不可能同时抢到 key；租约与保留期直接用键级 `PEXPIRE` 实现，不需要 QuickSql 那套保留清理参与者。Redis 不能加入业务写所在的数据库事务，因此有活动 UoW 时 `CompleteAsync` 走 `AddPostCommit`，数据库提交成功后才写完成记录——回滚或提交失败不会留下可重放答复（middleware 随后按 lease 释放占位）；代价是“数据库已提交、完成记录未写入”的窗口（进程崩溃或 post-commit 写失败）会让 key 保持 InProgress 到租约到期，重试会再次执行，即至少一次。Redis 不可用按 fail-closed 返回 503，不降级为内存。连接串配在 `Motte:Idempotency:Redis` 时模块自行建立 standalone 客户端；与 `Motte:Caching:Redis` 同时配置时两者连接串必须相同，不同直接在组合期抛 `InvalidOperationException` 而不静默复用先注册者，宿主显式注册的 `IRedisClient` 始终优先。store 与 `idempotency` 就绪探针按作用域注册，与请求/作业的工作单元同寿命，因此 post-commit 延迟写入拿到的是当前请求的 UoW manager；仍在 `running` 的占位收到不同指纹时 Lua 直接返回 Conflict（409）而不是 InProgress。模块在图中却既未配置连接串也没有显式 `IMotteIdempotencyStore` 时在应用初始化阶段失败，不再静默禁用幂等中间件；`AddMotteRedisIdempotency` 即使在 `AddMotteApplication` 之后调用也有效。
 
 ## 7. 自定义 JWT 认证与权限授权
 
@@ -1000,7 +1001,7 @@ URL 的查询串在写库前逐值过脱敏器（`?refreshToken=…` 变 `?refre
 
 ### 11.6 缓存与 Redis
 
-`Motte.Caching` 只提供 provider-neutral 缓存契约，**框架不带任何默认实现，也不引用任何 Redis 客户端**；`Motte.Caching.QuickRedis` 是默认集成方案，把契约适配到 QuickRedis，并且是唯一引用客户端库的程序集——以后换别的 Redis 客户端只动这一颗，业务代码不改。选择哪个 provider 由**运行项目**决定：框架模块（含 `Motte.AspNetCore`）不注册 provider，宿主在组合根显式接入。
+`Motte.Caching` 只提供 provider-neutral 缓存契约，**框架不带任何默认实现，也不引用任何 Redis 客户端**；`Motte.Caching.QuickRedis` 是默认集成方案，把契约适配到 QuickRedis；`Motte.Idempotency.QuickRedis` 是第二颗直接引用 Quick.Redis 的程序集，因为它需要的条件写与多步原子状态转换（获取/完成/释放）无法用 `IMotteCache` 表达，只能自己发 Lua 脚本。以后换别的 Redis 客户端只动这两颗，业务代码不改。选择哪个 provider 由**运行项目**决定：框架模块（含 `Motte.AspNetCore`）不注册 provider，宿主在组合根显式接入。
 
 契约面（够用即可，不镜像全部 Redis 命令；实现名统一带 `Async`，见 `IMotteCache`）：string 读写 + TTL + 区分未命中与缓存的 null + `GetOrAddAsync`、键管理（`KeyExistsAsync` / `RemoveAsync` / `ExpireAsync` / `TtlAsync` / `IncrementAsync`）、Hash 全套（`HashSetAsync` 单字段与批量 / `HashGetAsync` / `HashGetAllAsync` / `HashDeleteAsync` / `HashExistsAsync` / `HashIncrementAsync`）、Set 全套（`SetAddAsync` / `SetMembersAsync` / `SetRemoveAsync` / `SetContainsAsync`）、ZSet（`SortedSetAddAsync` / `SortedSetRangeAsync` 按 rank 且支持负下标 / `SortedSetScoreAsync`），以及 glob 模式删除（`RemoveByPrefixAsync` / `RemoveByPatternAsync`，`*` 匹配任意段）。`TtlAsync` 的三态按 Redis 语义映射：键不存在 → null，无过期时间 → `TimeSpan.Zero`。**不做 list / stream / pub-sub**：那是消息与失效广播的职责，混进缓存契约会把两件事搅在一起。
 
@@ -1114,7 +1115,7 @@ app.UseAuthentication();
 app.UseMotteTenantResolution();
 app.UseAuthorization();
 app.UseMotteExceptionHandler();
-app.MapAcmeShopOrdersHttpApiApplicationEndpoints();
+app.MapAcmeShopOrdersApplicationContractsApplicationEndpoints();
 await app.RunAsync();
 ```
 

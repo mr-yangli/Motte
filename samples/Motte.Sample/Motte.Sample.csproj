@@ -5,9 +5,9 @@
     <RootNamespace>Motte.Sample</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\Motte.AspNetCore\Motte.AspNetCore.csproj" />
+    <ProjectReference Include="..\..\src\Motte.AspNetCore\Motte.AspNetCore.csproj" />
     <!-- 工程引用不像包那样自带 analyzer，仓内宿主要点名一次；外部项目装 Motte.AspNetCore 就够了。 -->
-    <ProjectReference Include="..\Motte.Generators\Motte.Generators.csproj"
+    <ProjectReference Include="..\..\src\Motte.Generators\Motte.Generators.csproj"
                       OutputItemType="Analyzer"
                       ReferenceOutputAssembly="false" />
   </ItemGroup>

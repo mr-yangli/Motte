@@ -13,10 +13,10 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
 
-  <!-- 发布元数据集中在这里，各 csproj 只写 PackageId 与 Description：本框架 36 颗包同仓、同版本、
+  <!-- 发布元数据集中在这里，各 csproj 只写 PackageId 与 Description：本框架 37 颗包同仓、同版本、
        同作者、同许可，逐颗重复一遍只会漂移。版本跟首发达成的口径走 1.0.0，之后按语义化版本递增。 -->
   <PropertyGroup>
-    <Version>1.5.0</Version>
+    <Version>1.5.3</Version>
     <Authors>YANGLI</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryType>git</RepositoryType>
