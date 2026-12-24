@@ -2,6 +2,10 @@
 
 版本号只在 `Directory.Build.props` 的 `<Version>` 上定义，本文件顶部小节必须与它一致；`MotteReleaseConsistencyTests` 在三处任一漂移时直接判红（props 版本、本节标题、`PackageReleaseNotes` 里写的版本）。
 
+## 1.6.1
+
+- **懒解析服务方法名对齐 ABP `IAbpLazyServiceProvider`**：`IMotteLazyServiceProvider` 的便捷方法统一为 `LazyGetRequiredService<T>()`/`LazyGetRequiredService(Type)` 与 `LazyGetService<T>()`/`LazyGetService(Type)`（含默认值与工厂重载）；`GetService(Type)`、`GetKeyedService`/`GetRequiredKeyedService` 继续实现标准 `IServiceProvider`/`IKeyedServiceProvider` 并按服务实例缓存。`ApplicationService`/`DomainService` 同步改用 `LazyGetRequiredService`/`LazyGetService`，行为与测试不变（离线测试册 516 条 / 494 通过 / 22 skip / 0 失败）。
+
 ## 1.6.0
 
 - **属性注入与懒解析服务（对齐 ABP `IAbpLazyServiceProvider`）**：`Motte.Core` 新增 `IMotteLazyServiceProvider`/`MotteLazyServiceProvider`（包装当前作用域 `IServiceProvider`，按服务实例缓存解析结果，支持 keyed、默认值与工厂重载，必选服务缺失抛 `InvalidOperationException`）、`[MotteInject]` 与 `MottePropertyInjection`。`AddMotteApplication` 在模块配置完成后以 `TryAddTransient` 注册 `IMotteLazyServiceProvider`（模块可显式覆盖），并在末尾把按实现类型注册且声明 `[MotteInject]` 可写属性的描述符改写为工厂激活（`ActivatorUtilities` 构造后赋值，带循环依赖检测与缺失依赖报错）；只覆盖约定扫描与 `AddScoped<T>()` 等按实现类型注册的服务，不处理工厂/实例注册，且 `AddMotteApplication` 之后追加的注册不在此次改写范围内，非 AOT/trim 路径。

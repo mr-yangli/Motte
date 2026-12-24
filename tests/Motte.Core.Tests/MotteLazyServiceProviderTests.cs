@@ -18,16 +18,16 @@ public sealed class MotteLazyServiceProviderTests
         using var scope = provider.CreateScope();
         var lazy = new MotteLazyServiceProvider(scope.ServiceProvider);
 
-        var first = lazy.GetRequiredService<LazyProbeCounter>();
-        var second = lazy.GetRequiredService<LazyProbeCounter>();
+        var first = lazy.LazyGetRequiredService<LazyProbeCounter>();
+        var second = lazy.LazyGetRequiredService<LazyProbeCounter>();
 
         Assert.Same(first, second);
         Assert.NotSame(first, scope.ServiceProvider.GetRequiredService<LazyProbeCounter>());
-        Assert.Same(scope.ServiceProvider, lazy.GetRequiredService<IServiceProvider>());
+        Assert.Same(scope.ServiceProvider, lazy.LazyGetRequiredService<IServiceProvider>());
         Assert.Equal("value", lazy.GetRequiredKeyedService<string>("key"));
-        Assert.Null(lazy.GetService<LazyProbeDependency>());
+        Assert.Null(lazy.LazyGetService<LazyProbeDependency>());
         var fallback = new LazyProbeDependency();
-        Assert.Same(fallback, lazy.GetService<LazyProbeDependency>(fallback));
+        Assert.Same(fallback, lazy.LazyGetService<LazyProbeDependency>(fallback));
     }
 
     [Fact]
@@ -37,12 +37,12 @@ public sealed class MotteLazyServiceProviderTests
         using var scope = provider.CreateScope();
 
         var optionalFirst = new MotteLazyServiceProvider(scope.ServiceProvider);
-        Assert.Null(optionalFirst.GetService<LazyProbeDependency>());
-        Assert.Throws<InvalidOperationException>(() => optionalFirst.GetRequiredService<LazyProbeDependency>());
+        Assert.Null(optionalFirst.LazyGetService<LazyProbeDependency>());
+        Assert.Throws<InvalidOperationException>(() => optionalFirst.LazyGetRequiredService<LazyProbeDependency>());
 
         var requiredFirst = new MotteLazyServiceProvider(scope.ServiceProvider);
-        Assert.Throws<InvalidOperationException>(() => requiredFirst.GetRequiredService<LazyProbeDependency>());
-        Assert.Null(requiredFirst.GetService<LazyProbeDependency>());
+        Assert.Throws<InvalidOperationException>(() => requiredFirst.LazyGetRequiredService<LazyProbeDependency>());
+        Assert.Null(requiredFirst.LazyGetService<LazyProbeDependency>());
     }
 
     [Fact]
@@ -53,12 +53,12 @@ public sealed class MotteLazyServiceProviderTests
         var lazy = new MotteLazyServiceProvider(scope.ServiceProvider);
         var calls = 0;
 
-        var first = lazy.GetService<LazyProbeCounter>(_ =>
+        var first = lazy.LazyGetService<LazyProbeCounter>(_ =>
         {
             calls++;
             return new LazyProbeCounter();
         });
-        var second = lazy.GetService<LazyProbeCounter>(_ =>
+        var second = lazy.LazyGetService<LazyProbeCounter>(_ =>
         {
             calls++;
             return new LazyProbeCounter();
@@ -123,7 +123,7 @@ public sealed class LazyProbeAppService : ApplicationService
     public IMotteLazyServiceProvider Provider => LazyServiceProvider;
 
     public T Resolve<T>()
-        where T : notnull => LazyServiceProvider.GetRequiredService<T>();
+        where T : notnull => LazyServiceProvider.LazyGetRequiredService<T>();
 }
 
 public sealed class LazyInjectProbe

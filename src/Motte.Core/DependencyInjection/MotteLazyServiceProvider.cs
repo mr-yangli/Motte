@@ -24,14 +24,6 @@ public sealed class MotteLazyServiceProvider(IServiceProvider serviceProvider) :
     }
 
     /// <inheritdoc />
-    public object GetRequiredService(Type serviceType)
-    {
-        ArgumentNullException.ThrowIfNull(serviceType);
-        return GetService(serviceType)
-            ?? throw new InvalidOperationException($"No service for type '{serviceType}' has been registered.");
-    }
-
-    /// <inheritdoc />
     public object? GetKeyedService(Type serviceType, object? serviceKey)
     {
         ArgumentNullException.ThrowIfNull(serviceType);
@@ -50,25 +42,36 @@ public sealed class MotteLazyServiceProvider(IServiceProvider serviceProvider) :
     }
 
     /// <inheritdoc />
-    public T GetRequiredService<T>()
-        where T : notnull => (T)GetRequiredService(typeof(T));
+    public T LazyGetRequiredService<T>()
+        where T : notnull => (T)LazyGetRequiredService(typeof(T));
 
     /// <inheritdoc />
-    public T? GetService<T>() => (T?)GetService(typeof(T));
+    public object LazyGetRequiredService(Type serviceType)
+    {
+        ArgumentNullException.ThrowIfNull(serviceType);
+        return GetService(serviceType)
+            ?? throw new InvalidOperationException($"No service for type '{serviceType}' has been registered.");
+    }
 
     /// <inheritdoc />
-    public T GetService<T>(T defaultValue) => (T)GetService(typeof(T), defaultValue!);
+    public T? LazyGetService<T>() => (T?)LazyGetService(typeof(T));
 
     /// <inheritdoc />
-    public object GetService(Type serviceType, object defaultValue) =>
-        GetService(serviceType) ?? defaultValue;
+    public object? LazyGetService(Type serviceType) => GetService(serviceType);
 
     /// <inheritdoc />
-    public T GetService<T>(Func<IServiceProvider, object> factory) =>
-        (T)GetService(typeof(T), factory);
+    public T LazyGetService<T>(T defaultValue) => (T)LazyGetService(typeof(T), defaultValue!);
 
     /// <inheritdoc />
-    public object GetService(Type serviceType, Func<IServiceProvider, object> factory)
+    public object LazyGetService(Type serviceType, object defaultValue) =>
+        LazyGetService(serviceType) ?? defaultValue;
+
+    /// <inheritdoc />
+    public T LazyGetService<T>(Func<IServiceProvider, object> factory) =>
+        (T)LazyGetService(typeof(T), factory);
+
+    /// <inheritdoc />
+    public object LazyGetService(Type serviceType, Func<IServiceProvider, object> factory)
     {
         ArgumentNullException.ThrowIfNull(serviceType);
         ArgumentNullException.ThrowIfNull(factory);
