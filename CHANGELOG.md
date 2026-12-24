@@ -2,6 +2,10 @@
 
 版本号只在 `Directory.Build.props` 的 `<Version>` 上定义，本文件顶部小节必须与它一致；`MotteReleaseConsistencyTests` 在三处任一漂移时直接判红（props 版本、本节标题、`PackageReleaseNotes` 里写的版本）。
 
+## 1.6.2
+
+- **去掉 `LazyGet*` 冗余入口**：缓存已经做在 `MotteLazyServiceProvider.GetService(Type)`/`GetKeyedService` 上，`GetRequiredService<T>()`/`GetService<T>()` 等标准 `IServiceProvider` 扩展方法经它取值时行为与原来的 `LazyGet*` 完全一致，因此 `IMotteLazyServiceProvider` 精简为只继承 `IKeyedServiceProvider`，不再声明便捷/默认值/工厂方法。`ApplicationService`/`DomainService` 改回标准扩展方法解析依赖，`Logger` 用 `field ??=` 缓存（仍回退 `NullLoggerFactory.Instance`）；离线测试册 516 条 / 494 通过 / 22 skip / 0 失败。
+
 ## 1.6.1
 
 - **懒解析服务方法名对齐 ABP `IAbpLazyServiceProvider`**：`IMotteLazyServiceProvider` 的便捷方法统一为 `LazyGetRequiredService<T>()`/`LazyGetRequiredService(Type)` 与 `LazyGetService<T>()`/`LazyGetService(Type)`（含默认值与工厂重载）；`GetService(Type)`、`GetKeyedService`/`GetRequiredKeyedService` 继续实现标准 `IServiceProvider`/`IKeyedServiceProvider` 并按服务实例缓存。`ApplicationService`/`DomainService` 同步改用 `LazyGetRequiredService`/`LazyGetService`，行为与测试不变（离线测试册 516 条 / 494 通过 / 22 skip / 0 失败）。

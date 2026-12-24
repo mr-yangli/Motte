@@ -41,43 +41,6 @@ public sealed class MotteLazyServiceProvider(IServiceProvider serviceProvider) :
                 $"No keyed service for type '{serviceType}' with key '{serviceKey}' has been registered.");
     }
 
-    /// <inheritdoc />
-    public T LazyGetRequiredService<T>()
-        where T : notnull => (T)LazyGetRequiredService(typeof(T));
-
-    /// <inheritdoc />
-    public object LazyGetRequiredService(Type serviceType)
-    {
-        ArgumentNullException.ThrowIfNull(serviceType);
-        return GetService(serviceType)
-            ?? throw new InvalidOperationException($"No service for type '{serviceType}' has been registered.");
-    }
-
-    /// <inheritdoc />
-    public T? LazyGetService<T>() => (T?)LazyGetService(typeof(T));
-
-    /// <inheritdoc />
-    public object? LazyGetService(Type serviceType) => GetService(serviceType);
-
-    /// <inheritdoc />
-    public T LazyGetService<T>(T defaultValue) => (T)LazyGetService(typeof(T), defaultValue!);
-
-    /// <inheritdoc />
-    public object LazyGetService(Type serviceType, object defaultValue) =>
-        LazyGetService(serviceType) ?? defaultValue;
-
-    /// <inheritdoc />
-    public T LazyGetService<T>(Func<IServiceProvider, object> factory) =>
-        (T)LazyGetService(typeof(T), factory);
-
-    /// <inheritdoc />
-    public object LazyGetService(Type serviceType, Func<IServiceProvider, object> factory)
-    {
-        ArgumentNullException.ThrowIfNull(serviceType);
-        ArgumentNullException.ThrowIfNull(factory);
-        return GetCached((serviceType, null), () => factory(serviceProvider))!;
-    }
-
     object? GetCached(
         (Type ServiceType, object? ServiceKey) key,
         Func<object?> factory)

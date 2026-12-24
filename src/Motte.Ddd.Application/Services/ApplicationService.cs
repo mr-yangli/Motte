@@ -24,43 +24,41 @@ public abstract class ApplicationService :
 
     /// <summary>Gets the ambient tenant context.</summary>
     protected ICurrentTenant CurrentTenant =>
-        LazyServiceProvider.LazyGetRequiredService<ICurrentTenant>();
+        LazyServiceProvider.GetRequiredService<ICurrentTenant>();
 
     /// <summary>Gets the ambient current user.</summary>
     protected ICurrentUser CurrentUser =>
-        LazyServiceProvider.LazyGetRequiredService<ICurrentUser>();
+        LazyServiceProvider.GetRequiredService<ICurrentUser>();
 
     /// <summary>Gets the unit of work manager.</summary>
     protected IMotteUnitOfWorkManager UnitOfWorkManager =>
-        LazyServiceProvider.LazyGetRequiredService<IMotteUnitOfWorkManager>();
+        LazyServiceProvider.GetRequiredService<IMotteUnitOfWorkManager>();
 
     /// <summary>Gets the active unit of work, or <see langword="null"/> when none is open.</summary>
     protected IMotteUnitOfWork? CurrentUnitOfWork => UnitOfWorkManager.Current;
 
     /// <summary>Gets the identifier generator.</summary>
     protected IMotteIdGenerator IdGenerator =>
-        LazyServiceProvider.LazyGetRequiredService<IMotteIdGenerator>();
+        LazyServiceProvider.GetRequiredService<IMotteIdGenerator>();
 
     /// <summary>Gets the logger factory, or a no-op factory when logging is not registered.</summary>
     protected ILoggerFactory LoggerFactory =>
-        LazyServiceProvider.LazyGetService<ILoggerFactory>() ?? NullLoggerFactory.Instance;
+        LazyServiceProvider.GetService<ILoggerFactory>() ?? NullLoggerFactory.Instance;
 
     /// <summary>Gets a logger named after the concrete service type.</summary>
     protected ILogger Logger =>
-        LazyServiceProvider.LazyGetService<ILogger>(provider =>
-            (provider.GetService<ILoggerFactory>() ?? NullLoggerFactory.Instance)
-                .CreateLogger(GetType().FullName ?? GetType().Name));
+        field ??= LoggerFactory.CreateLogger(GetType().FullName ?? GetType().Name);
 
     /// <summary>Gets the permission checker used by <see cref="CheckPolicyAsync"/>.</summary>
     protected IMottePermissionChecker PermissionChecker =>
-        LazyServiceProvider.LazyGetRequiredService<IMottePermissionChecker>();
+        LazyServiceProvider.GetRequiredService<IMottePermissionChecker>();
 
     /// <summary>Resolves the strongly typed mapper for a source and destination pair.</summary>
     /// <typeparam name="TSource">The source type.</typeparam>
     /// <typeparam name="TDestination">The destination type.</typeparam>
     /// <returns>The mapper registered for the pair.</returns>
     protected IMotteObjectMapper<TSource, TDestination> GetObjectMapper<TSource, TDestination>() =>
-        LazyServiceProvider.LazyGetRequiredService<IMotteObjectMapper<TSource, TDestination>>();
+        LazyServiceProvider.GetRequiredService<IMotteObjectMapper<TSource, TDestination>>();
 
     /// <summary>Resolves the strongly typed in-place updater for a source and destination pair.</summary>
     /// <typeparam name="TSource">The source type.</typeparam>
@@ -69,7 +67,7 @@ public abstract class ApplicationService :
     protected IMotteObjectUpdater<TSource, TDestination> GetObjectUpdater<
         TSource,
         TDestination
-    >() => LazyServiceProvider.LazyGetRequiredService<IMotteObjectUpdater<TSource, TDestination>>();
+    >() => LazyServiceProvider.GetRequiredService<IMotteObjectUpdater<TSource, TDestination>>();
 
     /// <summary>Maps a source instance to a new destination instance.</summary>
     /// <typeparam name="TSource">The source type.</typeparam>
