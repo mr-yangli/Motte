@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Motte.Conventions;
+using Motte.DependencyInjection;
 
 namespace Motte.Modularity;
 
@@ -73,6 +74,11 @@ public static class MotteApplicationServiceCollectionExtensions
         InvokeConfiguration(modules, module => module.ConfigureServices(moduleContext), "configuration");
         InvokeConfiguration(modules, module => module.PostConfigureServices(moduleContext), "post-configuration");
 
+        // Modules may register their own implementation; adding the default after them makes TryAdd lose as
+        // usual. Registered transient so each service that property-injects it gets its own cache over the
+        // resolving scope's provider, matching ABP's TransientCachedServiceProvider lifetime.
+        services.TryAddTransient<IMotteLazyServiceProvider, MotteLazyServiceProvider>();
+
         // Scanning last means an explicit line from a module or the host is already present and wins.
         var discovery = new MotteConventionDiscovery();
         configureDiscovery?.Invoke(discovery);
@@ -81,6 +87,7 @@ public static class MotteApplicationServiceCollectionExtensions
         services.AddSingleton(serviceProvider =>
             new MotteApplication(modules, serviceProvider, graph.StartupModuleType));
         services.AddSingleton<IHostedService, MotteApplicationHostedService>();
+        MottePropertyInjection.Apply(services);
         return services;
     }
 

@@ -295,7 +295,7 @@ BackgroundJobs.QuickSql -> BackgroundJobs.QuickJob + QuickSql
 
 不要建立没有实际用例的通用层：本方案不单独提供租户 Features、通用分布式锁、Castle runtime proxy 或 AWS/S3 provider。多实例后台任务通过 QuickJob 的持久 Store/claim lease 与幂等约束处理；若将来出现无法由这些能力满足的跨模块锁需求，再单独评估锁抽象。
 
-动态代理默认由编译期生成接口代理：`[MotteProxy]` 标记接口后，随 `Motte.DynamicProxy` 包分发的 `Motte.DynamicProxy.Generators` 在接口所在程序集生成 `{去掉前导 I 的接口名}Proxy.Create(target, services, params IMotteProxyInterceptor[])` 工厂，拦截器由宿主显式注册并按传入顺序从外到内执行。支持 `Task` / `Task<T>` / `ValueTask` / `ValueTask<T>` / 同步返回值 / `void`；泛型、嵌套或 file-local 接口、属性/事件、泛型方法、`ref`/`out`/`in` 参数、ref 返回与 ref struct/指针类型以 `MOTTEPROXY001`/`MOTTEPROXY002` 编译诊断拒绝，不静默回退到运行时反射代理；代理只覆盖框架 DI 注册的服务，不代理手动 `new` 的对象或领域实体。动态代理不负责生成 HTTP endpoint。依赖注入只采用构造函数注入，v1 不增加属性注入。
+动态代理默认由编译期生成接口代理：`[MotteProxy]` 标记接口后，随 `Motte.DynamicProxy` 包分发的 `Motte.DynamicProxy.Generators` 在接口所在程序集生成 `{去掉前导 I 的接口名}Proxy.Create(target, services, params IMotteProxyInterceptor[])` 工厂，拦截器由宿主显式注册并按传入顺序从外到内执行。支持 `Task` / `Task<T>` / `ValueTask` / `ValueTask<T>` / 同步返回值 / `void`；泛型、嵌套或 file-local 接口、属性/事件、泛型方法、`ref`/`out`/`in` 参数、ref 返回与 ref struct/指针类型以 `MOTTEPROXY001`/`MOTTEPROXY002` 编译诊断拒绝，不静默回退到运行时反射代理；代理只覆盖框架 DI 注册的服务，不代理手动 `new` 的对象或领域实体。动态代理不负责生成 HTTP endpoint。依赖注入以构造函数注入为主；仅对标记 `[MotteInject]` 的可写属性（目前为 `ApplicationService`/`DomainService` 的 `LazyServiceProvider`）在容器解析后做属性注入，按实现类型注册的描述符改写为工厂激活，`IMotteLazyServiceProvider` 由 `AddMotteApplication` 注册为瞬态并按服务实例缓存解析结果。
 
 ### 4.2 发布口径
 

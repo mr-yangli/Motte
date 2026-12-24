@@ -9,11 +9,8 @@ namespace Motte.Application.Services;
 /// <typeparam name="TEntityDto">The DTO type returned for entities.</typeparam>
 /// <typeparam name="TKey">The entity key type.</typeparam>
 /// <param name="repository">Key-free repository used for queries.</param>
-/// <param name="services">Scoped service provider.</param>
 public abstract class AbstractKeyReadOnlyAppService<TEntity, TEntityDto, TKey>(
-    IReadOnlyRepository<TEntity> repository,
-    IServiceProvider services)
+    IReadOnlyRepository<TEntity> repository)
     : AbstractKeyReadOnlyAppService<TEntity, TEntityDto, TEntityDto, TKey, PagedAndSortedRequestInput>(
-        repository,
-        services)
+        repository)
     where TEntity : class, IEntity;

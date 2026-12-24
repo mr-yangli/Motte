@@ -10,6 +10,7 @@ using Motte.Application.Dtos;
 using Motte.Application.Services;
 using Motte.Authorization;
 using Motte.Data;
+using Motte.DependencyInjection;
 using Motte.Domain.Repositories;
 using Motte.Domain.Entities.Events.Distributed;
 using Motte.Domain.Entities.Auditing;
@@ -197,7 +198,10 @@ public sealed class MotteDddApplicationTests : IDisposable
         var inner = new MotteRepository<ApplicationDbContext, TestItem, long>(
             scope.ServiceProvider.GetRequiredService<ApplicationDbContext>(),
             scope.ServiceProvider.GetRequiredService<IMotteUnitOfWorkManager>());
-        var service = new TestItemAppService(new KeyedOnlyItemRepository(inner), scope.ServiceProvider);
+        var service = new TestItemAppService(new KeyedOnlyItemRepository(inner))
+        {
+            LazyServiceProvider = scope.ServiceProvider.GetRequiredService<IMotteLazyServiceProvider>(),
+        };
 
         var id = await service.CreateAsync(new ItemCreateInput { Title = "adapter" });
         var detail = await service.GetAsync(id);
@@ -235,7 +239,10 @@ public sealed class MotteDddApplicationTests : IDisposable
     {
         using var provider = await BuildProviderAsync();
         using var scope = provider.CreateScope();
-        var probe = new DomainServiceProbe(scope.ServiceProvider);
+        var probe = new DomainServiceProbe
+        {
+            LazyServiceProvider = scope.ServiceProvider.GetRequiredService<IMotteLazyServiceProvider>(),
+        };
 
         Assert.IsAssignableFrom<IDomainService>(probe);
         Assert.Same(scope.ServiceProvider.GetRequiredService<ICurrentTenant>(), probe.CurrentTenantValue);
@@ -377,14 +384,11 @@ public sealed class ItemDtoMapper : IMotteObjectMapper<TestItem, TestItemDto>
     };
 }
 
-public sealed class TestItemAppService(
-    IRepository<TestItem, long> repository,
-    IServiceProvider services)
+public sealed class TestItemAppService(IRepository<TestItem, long> repository)
     : CrudAppService<TestItem, TestItemDto, long, PagedAndSortedRequestInput, ItemCreateInput, ItemUpdateInput>(
-        repository,
-        services);
+        repository);
 
-sealed class DomainServiceProbe(IServiceProvider services) : DomainService(services)
+sealed class DomainServiceProbe : DomainService
 {
     public ICurrentTenant CurrentTenantValue => CurrentTenant;
 
@@ -399,7 +403,7 @@ sealed class DomainServiceProbe(IServiceProvider services) : DomainService(servi
     public ILogger LoggerValue => Logger;
 }
 
-public sealed class PolicyProbeService(IServiceProvider services) : ApplicationService(services)
+public sealed class PolicyProbeService : ApplicationService
 {
     public Task CheckAsync(string? policyName) => CheckPolicyAsync(policyName);
 }

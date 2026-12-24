@@ -14,7 +14,6 @@ namespace Motte.Application.Services;
 /// <typeparam name="TCreateInput">The create input type.</typeparam>
 /// <typeparam name="TUpdateInput">The update input type.</typeparam>
 /// <param name="repository">Key-free repository used for persistence.</param>
-/// <param name="services">Scoped service provider.</param>
 public abstract class AbstractKeyCrudAppService<
     TEntity,
     TEntityDto,
@@ -23,9 +22,8 @@ public abstract class AbstractKeyCrudAppService<
     TQueryInput,
     TCreateInput,
     TUpdateInput>(
-    IRepository<TEntity> repository,
-    IServiceProvider services)
-    : AbstractKeyReadOnlyAppService<TEntity, TEntityDto, TListDto, TKey, TQueryInput>(repository, services),
+    IRepository<TEntity> repository)
+    : AbstractKeyReadOnlyAppService<TEntity, TEntityDto, TListDto, TKey, TQueryInput>(repository),
         ICrudAppService<TEntityDto, TListDto, TKey, TQueryInput, TCreateInput, TUpdateInput>
     where TEntity : class, IEntity<TKey>
 {

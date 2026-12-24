@@ -1,4 +1,3 @@
-using Motte.Application.Dtos;
 using Motte.Data;
 using Motte.Domain.Repositories;
 
@@ -11,19 +10,20 @@ namespace Motte.Application.Services;
 /// <typeparam name="TKey">The entity key type.</typeparam>
 /// <typeparam name="TQueryInput">The list query input type.</typeparam>
 /// <param name="repository">Keyed repository used for queries.</param>
-/// <param name="services">Scoped service provider.</param>
 public abstract class ReadOnlyAppService<TEntity, TEntityDto, TListDto, TKey, TQueryInput>(
-    IReadOnlyRepository<TEntity, TKey> repository,
-    IServiceProvider services)
-    : AbstractKeyReadOnlyAppService<TEntity, TEntityDto, TListDto, TKey, TQueryInput>(
-        AsUnkeyedRepository(repository),
-        services)
+    IReadOnlyRepository<TEntity, TKey> repository
+) :
+    AbstractKeyReadOnlyAppService<TEntity, TEntityDto, TListDto, TKey, TQueryInput>(
+        AsUnkeyedRepository(repository)
+    )
     where TEntity : class, IEntity<TKey>
 {
     /// <summary>Gets the keyed repository used for queries.</summary>
     protected IReadOnlyRepository<TEntity, TKey> Repository => repository;
 
-    static IReadOnlyRepository<TEntity> AsUnkeyedRepository(IReadOnlyRepository<TEntity, TKey> repository)
+    static IReadOnlyRepository<TEntity> AsUnkeyedRepository(
+        IReadOnlyRepository<TEntity, TKey> repository
+    )
     {
         ArgumentNullException.ThrowIfNull(repository);
         return repository as IReadOnlyRepository<TEntity>
@@ -31,5 +31,9 @@ public abstract class ReadOnlyAppService<TEntity, TEntityDto, TListDto, TKey, TQ
     }
 
     /// <inheritdoc />
-    protected override ValueTask<TEntity> GetEntityAsync(TKey id, bool tracking = true) => Repository.GetAsync(id, tracking);
+    protected override ValueTask<TEntity> GetEntityAsync(
+        TKey id,
+        bool tracking = true
+    ) =>
+        Repository.GetAsync(id, tracking);
 }

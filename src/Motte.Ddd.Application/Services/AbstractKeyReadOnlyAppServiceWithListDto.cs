@@ -12,16 +12,14 @@ namespace Motte.Application.Services;
 /// <typeparam name="TKey">The entity key type.</typeparam>
 /// <typeparam name="TGetListInput">The list query input type.</typeparam>
 /// <param name="repository">Key-free repository used for queries.</param>
-/// <param name="services">Scoped service provider.</param>
 public abstract class AbstractKeyReadOnlyAppService<
     TEntity,
     TGetOutputDto,
     TGetListOutputDto,
     TKey,
     TGetListInput>(
-    IReadOnlyRepository<TEntity> repository,
-    IServiceProvider services)
-    : ApplicationService(services),
+    IReadOnlyRepository<TEntity> repository)
+    : ApplicationService,
         IReadOnlyAppService<TGetOutputDto, TGetListOutputDto, TKey, TGetListInput>
     where TEntity : class, IEntity
 {

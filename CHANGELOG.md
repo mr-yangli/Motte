@@ -2,6 +2,13 @@
 
 版本号只在 `Directory.Build.props` 的 `<Version>` 上定义，本文件顶部小节必须与它一致；`MotteReleaseConsistencyTests` 在三处任一漂移时直接判红（props 版本、本节标题、`PackageReleaseNotes` 里写的版本）。
 
+## 1.6.0
+
+- **属性注入与懒解析服务（对齐 ABP `IAbpLazyServiceProvider`）**：`Motte.Core` 新增 `IMotteLazyServiceProvider`/`MotteLazyServiceProvider`（包装当前作用域 `IServiceProvider`，按服务实例缓存解析结果，支持 keyed、默认值与工厂重载，必选服务缺失抛 `InvalidOperationException`）、`[MotteInject]` 与 `MottePropertyInjection`。`AddMotteApplication` 在模块配置完成后以 `TryAddTransient` 注册 `IMotteLazyServiceProvider`（模块可显式覆盖），并在末尾把按实现类型注册且声明 `[MotteInject]` 可写属性的描述符改写为工厂激活（`ActivatorUtilities` 构造后赋值，带循环依赖检测与缺失依赖报错）；只覆盖约定扫描与 `AddScoped<T>()` 等按实现类型注册的服务，不处理工厂/实例注册，且 `AddMotteApplication` 之后追加的注册不在此次改写范围内，非 AOT/trim 路径。
+- **应用与领域服务基类改用 `LazyServiceProvider`（升级影响）**：`Motte.Ddd.Application` 的 `ApplicationService` 与 `Motte.Ddd.Domain` 的 `DomainService` 改为 `[MotteInject] public IMotteLazyServiceProvider LazyServiceProvider { get; set; }` 属性注入，移除接收 `IServiceProvider` 的构造函数；`Motte.Ddd.Application` 的 `ReadOnlyAppService`/`CrudAppService` 全部泛型基类同步去掉 `IServiceProvider services` 构造参数，下游派生类需移除该参数。`CurrentTenant`/`CurrentUser`/`UnitOfWorkManager`/`CurrentUnitOfWork`/`IdGenerator`/`Clock`/`Logger` 等经 `LazyServiceProvider` 按需解析并缓存，`LoggerFactory` 仍回退 `NullLoggerFactory.Instance`。
+- **文档**：`docs/architecture.md` 与 `docs/module-guide.md` 更新依赖注入口径——以构造函数注入为主，仅 `[MotteInject]` 可写属性做构造后注入。
+- **测试**：新增 `MotteLazyServiceProviderTests`（5 条：按实例缓存、keyed/默认值/factory、必选与可选缺失在两种调用顺序下的语义、属性注入与每个服务独立缓存、缺失依赖报错）；`MotteDddApplicationTests` 迁移到 `LazyServiceProvider` 并经容器注入验证；离线测试册 516 条 / 494 通过 / 22 skip / 0 失败，Release 构建零警零错。
+
 ## 1.5.4
 
 - **新增 `Motte.Localization` 与 `Motte.Localization.Abstractions`（39 颗包）**：`Motte.Localization` 定义命名资源、文化解析与回退、当前执行流文化、内嵌 JSON 资源 provider 和字符串本地化；`Motte.Localization.Abstractions` 只放契约、默认三语（`zh-Hans`/`zh-Hant`/`en`）选项与 `IMotteCultureResolver`/`IMotteCurrentCulture`/`IMotteStringLocalizer`/`IMotteLocalizationResourceProvider`。选项绑定在 `Motte:Localization`，校验 `DefaultCulture` 必须属于 `SupportedCultures`，`TenantDefaultCultures:<租户键>` 同样必须属于支持列表；宿主在 `[DependsOn]` 加 `MotteLocalizationModule` 一个引用即可，不写任何中间件或程序集清单。内嵌资源默认只扫描约定扫描已解析的引用闭包程序集集合（`MotteConventionReport.Assemblies`），不额外遍历 `AppDomain`；资源文件命名约定 `<根命名空间>.Localization.<文化>.json`，支持嵌套对象拍平成点分键，重复资源/重复键/无效文化名在启动前失败。`Motte.AspNetCore` 的 `LocalizationPipelineContributor` 自动挂载请求文化中间件：仅采纳显式配置的来源（`CultureCookieName` 先于 `UseAcceptLanguageHeader`，默认关闭），只接受配置中的文化并可按父文化链匹配（`zh-CN`→`zh-Hans`、`en-US`→`en`），未匹配时依次回退租户默认与应用默认；`IMotteCurrentCulture` 使用 `AsyncLocal` 且不流入后台任务。`MotteExceptionHandler` 保留稳定错误码，按当前请求文化本地化验证/异常展示消息。

@@ -12,13 +12,10 @@ namespace Motte.Application.Services;
 /// <typeparam name="TCreateInput">The create input type.</typeparam>
 /// <typeparam name="TUpdateInput">The update input type.</typeparam>
 /// <param name="repository">Keyed repository used for persistence.</param>
-/// <param name="services">Scoped service provider.</param>
 public abstract class CrudAppService<TEntity, TEntityDto, TKey, TQueryInput, TCreateInput, TUpdateInput>(
-    IRepository<TEntity, TKey> repository,
-    IServiceProvider services)
+    IRepository<TEntity, TKey> repository)
     : CrudAppService<TEntity, TEntityDto, TEntityDto, TKey, TQueryInput, TCreateInput, TUpdateInput>(
-        repository,
-        services)
+        repository)
     where TEntity : class, IEntity<TKey>
 {
     /// <inheritdoc />

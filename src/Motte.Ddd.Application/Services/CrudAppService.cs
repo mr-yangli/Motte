@@ -9,9 +9,7 @@ namespace Motte.Application.Services;
 /// <typeparam name="TEntityDto">The DTO type.</typeparam>
 /// <typeparam name="TKey">The entity key type.</typeparam>
 /// <param name="repository">Keyed repository used for persistence.</param>
-/// <param name="services">Scoped service provider.</param>
 public abstract class CrudAppService<TEntity, TEntityDto, TKey>(
-    IRepository<TEntity, TKey> repository,
-    IServiceProvider services)
-    : CrudAppService<TEntity, TEntityDto, TKey, PagedAndSortedRequestInput>(repository, services)
+    IRepository<TEntity, TKey> repository)
+    : CrudAppService<TEntity, TEntityDto, TKey, PagedAndSortedRequestInput>(repository)
     where TEntity : class, IEntity<TKey>;
