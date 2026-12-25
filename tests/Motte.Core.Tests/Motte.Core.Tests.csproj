@@ -56,6 +56,8 @@
     <ProjectReference Include="..\..\src\Motte.Authentication.Jwt\Motte.Authentication.Jwt.csproj" />
     <ProjectReference Include="..\..\src\Motte.DynamicProxy\Motte.DynamicProxy.csproj" />
     <ProjectReference Include="..\..\src\Motte.BlobStoring\Motte.BlobStoring.csproj" />
+    <ProjectReference Include="..\..\src\Motte.BlobStoring.Aliyun\Motte.BlobStoring.Aliyun.csproj" />
+    <ProjectReference Include="..\..\src\Motte.BlobStoring.Minio\Motte.BlobStoring.Minio.csproj" />
     <ProjectReference Include="..\..\src\Motte.BlobStoring.QuickSql\Motte.BlobStoring.QuickSql.csproj" />
   </ItemGroup>
   <ItemGroup>

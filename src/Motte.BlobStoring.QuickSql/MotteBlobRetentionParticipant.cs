@@ -1,6 +1,5 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using QuickSql;
 using Motte.QuickSql;
 
 namespace Motte.BlobStoring.QuickSql;

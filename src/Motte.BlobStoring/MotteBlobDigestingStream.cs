@@ -20,6 +20,19 @@ public sealed class MotteBlobDigestingStream(Stream inner, long maxBytes) : Stre
     /// <summary>Hex SHA-256 of everything read so far.</summary>
     public string Sha256Hex => Convert.ToHexString(_hash.GetHashAndReset());
 
+    /// <summary>Bytes the inner stream still has when it can report its length, or <see langword="null"/> otherwise.</summary>
+    public long? TryGetRemainingLength()
+    {
+        try
+        {
+            return inner.Length - inner.Position;
+        }
+        catch (Exception exception) when (exception is NotSupportedException or ObjectDisposedException)
+        {
+            return null;
+        }
+    }
+
     /// <inheritdoc />
     public override bool CanRead => inner.CanRead;
 

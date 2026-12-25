@@ -206,9 +206,9 @@ framework/
     Motte.AspNetCore.Crypto
     Motte.AspNetCore.SignalR
     Motte.EventBus.RabbitMq
-    Motte.BlobStoring.Minio        # 未落地：缺活靶凭据，见 docs/object-storage.md
-    Motte.BlobStoring.Aliyun       # 未落地：无靶
-    Motte.BlobStoring.FileSystem   # 取消：本地 provider 已并入 Motte.BlobStoring
+    Motte.BlobStoring.Minio        # 已落地（1.8.0）：MinIO SDK provider；真实桶活靶默认 skip，见 docs/object-storage.md
+    Motte.BlobStoring.Aliyun       # 已落地（1.8.0）：OSS 原生 SDK + 可选 STS；真实桶活靶默认 skip
+    Motte.BlobStoring.FileSystem   # 不单独成包：本地 provider 已并入 Motte.BlobStoring
     Motte.Sms.Aliyun
     Motte.Sample                # 离线 quick-start，不是要发布的框架包
   tests/
@@ -273,12 +273,12 @@ framework/
 | `Motte.BackgroundJobs.QuickJob` | QuickJob 生命周期托管、DI scope 与 UoW executor | Core、Uow、QuickJob |
 | `Motte.BackgroundJobs.QuickSql` | 生产环境持久 JobStore / claim lease | BackgroundJobs.QuickJob、QuickSql |
 | `Motte.AuditLogging` / `Motte.Settings` | 操作/实体审计；系统/租户/用户运行期设置 | Core、Security、MultiTenancy、QuickSql；设置缓存依赖 Caching |
-| `Motte.BlobStoring` / `.QuickSql` | 私有对象存取/授权契约；对象元数据与租户归属持久化 | Core、Security、MultiTenancy.Abstractions；QuickSql adapter 依赖 QuickSql |
-| `Motte.BlobStoring.Minio` / `.Aliyun` | MinIO 与阿里云 OSS provider（分别按需引用） | BlobStoring、对应 SDK |
+| `Motte.BlobStoring` / `.QuickSql` | 私有对象存取/授权契约；对象元数据与租户归属持久化；内置 `local` 本地文件 provider | Core、Security、MultiTenancy.Abstractions；QuickSql adapter 依赖 QuickSql |
+| `Motte.BlobStoring.Minio` / `.Aliyun` | MinIO 与阿里云 OSS provider（分别按需引用；含就绪探针） | BlobStoring、Minio 7.0.0 / Aliyun.OSS.SDK.NetCore 2.14.1、aliyun-net-sdk-core 1.6.2 |
 | `Motte.Sms` / `Motte.Sms.Aliyun` | provider-neutral 短信契约；阿里云发送/回执适配 | Core；Aliyun provider 依赖短信 SDK |
 | `Motte.AspNetCore.Serilog` | 可选 Serilog request logging 接入，sink 由 Host 配置 | AspNetCore、Serilog.AspNetCore |
 | `Motte.AspNetCore.Crypto` / `.SignalR` | 可选 API 加解密（RSA 协商 + AES-GCM 请求/响应 + 登录密码字段 RSA）；可选实时 Hub | AspNetCore、Caching；SignalR 另依赖 MultiTenancy |
-| `Motte.BlobStoring.FileSystem` | 本地开发/测试对象存储 | BlobStoring |
+| `Motte.BlobStoring.FileSystem` | 不单独成包：本地文件存储在 `Motte.BlobStoring` 的 `local` provider 内 | BlobStoring（内置） |
 
 业务模块只引用自己使用的契约和框架抽象；应用 Host 是 provider 组合根。身份、授权、租户、持久化、Outbox、后台作业之间的主要依赖方向如下：
 
@@ -977,7 +977,7 @@ URL 的查询串在写库前逐值过脱敏器（`?refreshToken=…` 变 `?refre
 - 大对象采用流式读写、取消令牌和大小限制；不将整个文件无界缓存在内存。
 - 需要直传/下载时只签发短 TTL 的预签名 URL/临时授权；签名前已完成对象授权检查，不把桶改为公开桶。若 provider 无安全签名能力，使用框架授权代理下载。
 - 文件扫描、内容类型校验、加密和保留期作为可插拔策略，不宣称对象 key 本身是安全机制。
-- **落地口径（2026-12-16）**：契约、能力声明与**本地 provider** 同在 `Motte.BlobStoring`（原计划的 `Motte.BlobStoring.FileSystem` 不单独成包，一个只服务于离线开发的 provider 拆出去只会多一颗要维护的发布件），元数据在 `Motte.BlobStoring.QuickSql` 的 `MotteBlob` 表；MinIO 与 OSS 两颗 provider **未写**，缺可验的靶就不进能力清单。键生成、授权、预签名上限与实测门槛见 [object-storage.md](object-storage.md)。
+- **落地口径（2026-12-25）**：契约、能力声明与**本地 provider**（本地文件方式，受限根目录 + 路径穿越防护 + 流式写）同在 `Motte.BlobStoring`，原计划的 `Motte.BlobStoring.FileSystem` 不单独成包；元数据在 `Motte.BlobStoring.QuickSql` 的 `MotteBlob` 表。1.8.0 补上 `Motte.BlobStoring.Minio`（`Minio 7.0.0`）与 `Motte.BlobStoring.Aliyun`（原生 `Aliyun.OSS.SDK.NetCore 2.14.1`，可选 STS AssumeRole 临时凭证、进程内刷新）两颗独立 provider，选项节分别是 `Motte:BlobStoring:Minio` 与 `Motte:BlobStoring:Aliyun`，provider 名 `minio` / `aliyun`，就绪探针 `blob-minio` / `blob-aliyun`（只随模块登记）。两者各自实现写读删与预签名读 URL，**不共享未验证的签名或能力假设**；离线用例已覆盖模拟 SDK/线协议，但真实私有桶、真实预签名、多段上传与 STS 调用尚缺活靶，真实桶验证前不将上述活靶行为写进承诺（见 [object-storage.md](object-storage.md)）。键生成、授权、预签名上限与实测门槛见 [object-storage.md](object-storage.md)。
 
 ### 11.4 短信通知
 
@@ -1173,7 +1173,7 @@ public interface IBlobAppService : IApplicationService
 
 ### Phase 5 — 消息、后台作业、实时通信、通知与存储 provider
 
-- 实现 bounded local queue、RabbitMQ、Outbox/Inbox、QuickJob Host/执行 scope、QuickSql `IJobStore` adapter、SignalR、短信 provider、MinIO、阿里云 OSS 和 local storage（分布式锁已按 §11.8 先行落地：`Motte.DistributedLocking` + `Motte.DistributedLocking.QuickRedis`）。
+- 实现 bounded local queue、RabbitMQ、Outbox/Inbox、QuickJob Host/执行 scope、QuickSql `IJobStore` adapter、SignalR、短信 provider、MinIO、阿里云 OSS 和 local storage（分布式锁已按 §11.8 先行落地：`Motte.DistributedLocking` + `Motte.DistributedLocking.QuickRedis`；对象存储契约、本地 provider、元数据与 MinIO / 阿里云 OSS provider 已按 1.8.0 落地：`Motte.BlobStoring[.QuickSql|.Minio|.Aliyun]`）。
 - 做 broker/数据库重启恢复、publisher confirm 后重放、重复消费幂等、DLQ replay、job lease 过期及 provider 故障测试、SignalR 认证/租户 group 隔离、短信回执/重试、大文件流式与私有访问测试。
 
 ### Phase 6 — 性能、兼容性与发布
@@ -1200,7 +1200,7 @@ public interface IBlobAppService : IApplicationService
 - 具体默认数据库 provider、DbMigrator 的版本表/脚本发布格式及租户数据库自动建库边界。
 - RabbitMQ 客户端库、重试拓扑、DLQ 运维/replay 权限和消息 schema 演进规则。
 - 用户登录方式、密码策略、MFA/外部 OIDC 是否纳入 v1。
-- MinIO 与阿里云 OSS provider 的 SDK/STS/临时授权策略、兼容性测试矩阵，以及对象加密/KMS/病毒扫描和多区域策略。
+- MinIO 与阿里云 OSS provider 的兼容性测试矩阵与活靶验收（SDK 版本与 STS 策略已在 1.8.0 落地：`Minio 7.0.0`、`Aliyun.OSS.SDK.NetCore 2.14.1`、`aliyun-net-sdk-core 1.6.2`）；对象加密/KMS/病毒扫描和多区域策略仍待定。
 - 阿里云短信 SDK 版本、模板/签名审批流程、国家/地区策略与发送配额。
 - 对象映射生成器支持的映射语法范围、是否提供可选第三方验证器适配器。
 - 默认响应 envelope 的错误码目录、分页/批量 API 约定，以及首个公开 API 采用的版本来源和弃用策略。

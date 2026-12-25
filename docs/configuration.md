@@ -30,6 +30,8 @@
 | `Motte:Idempotency:Redis` | `MotteRedisIdempotencyOptions` | `Motte.Idempotency.QuickRedis` |
 | `Motte:DistributedLocking:Redis` | `MotteRedisDistributedLockingOptions` | `Motte.DistributedLocking.QuickRedis` |
 | `Motte:BlobStoring` | `MotteBlobStoringOptions` | `Motte.BlobStoring` |
+| `Motte:BlobStoring:Minio` | `MotteMinioBlobOptions` | `Motte.BlobStoring.Minio` |
+| `Motte:BlobStoring:Aliyun` | `MotteAliyunBlobOptions` | `Motte.BlobStoring.Aliyun` |
 | `Motte:Localization` | `MotteLocalizationOptions` | `Motte.Localization` |
 
 `Motte:Settings:Options` 是显式覆盖推导的结果——`Motte:Settings` 那一层留给设置覆盖链的"部署级"取值，两者不能混用（见 §设置）。
@@ -238,6 +240,27 @@
 | `Motte:BlobStoring:Containers:<n>:Provider` | 继承默认 | 点名一颗已注册的 `IMotteBlobProvider` |
 | `Motte:BlobStoring:Containers:<n>:MaxBytes` | 继承根 | 与根上限取小，越界的写在读完那些字节前就拒 |
 | `Motte:BlobStoring:Containers:<n>:MaxSignedUrlLifetime` | 继承根 | 与根上限取小；`0` 或负数等于该容器不许签发 |
+| `Motte:BlobStoring:Minio:Endpoint` | — | 必填；`host:port` 或绝对 `http`/`https` URL（可带尾 `/`，不允许 path/query）；用于服务端写/读/删与默认签名；绝对 URL 的 scheme 决定是否 TLS，模块在图中时缺失或格式非法启动即拒 |
+| `Motte:BlobStoring:Minio:PublicEndpoint` | `null` | 可选；调用方显式请求 `MotteBlobEndpointKind.Public` 时用于签名，规则同 `Endpoint`，未配置时回 `Blob.Unsupported` |
+| `Motte:BlobStoring:Minio:IntranetEndpoint` | `null` | 可选；调用方显式请求 `MotteBlobEndpointKind.Intranet` 时用于签名，规则同 `Endpoint`，未配置时回 `Blob.Unsupported` |
+| `Motte:BlobStoring:Minio:AccessKey` / `:SecretKey` | — | 必填；服务端操作与预签名 URL 的凭证，错误与探针响应不回显 |
+| `Motte:BlobStoring:Minio:WithSSL` | `false` | Endpoint 无 scheme 时是否使用 HTTPS；绝对 `https` URL 自动启用；与 `http` URL 同时配置启动即拒 |
+| `Motte:BlobStoring:Minio:Region` | `null` | 可选；留空用 SDK 默认 region 查找 |
+| `Motte:BlobStoring:Minio:BucketName` | `null` | 留空则每个逻辑容器用同名桶（容器名须满足 MinIO 桶规则：3..63 位小写字母/数字/`.`/`-`，首尾字母数字）；设了则所有容器共用该桶，key 仍以容器名开头 |
+| `Motte:BlobStoring:Minio:CreateBucketIfNotExists` | `false` | 首次写入时桶不存在是否自动创建；默认关，避免拼错桶名就建一个新桶 |
+| `Motte:BlobStoring:Aliyun:Endpoint` | — | 必填；`oss-cn-...aliyuncs.com` 或绝对 `http`/`https` URL；不带 scheme 时按 `https://` 规范化后再交给 SDK |
+| `Motte:BlobStoring:Aliyun:UseCname` | `false` | Endpoint 是否是绑定到桶的自定义域名（CNAME）；开启后请求与预签名 URL 不带 bucket 子域；必须同时配置 `BucketName` 指向该已存在桶，且不能与 `CreateBucketIfNotExists` 同时开启 |
+| `Motte:BlobStoring:Aliyun:AccessKeyId` / `:AccessKeySecret` | — | 必填；静态凭证，或开启 STS 时用于调用 AssumeRole 的凭证 |
+| `Motte:BlobStoring:Aliyun:BucketName` | `null` | 留空则每个逻辑容器用同名桶（容器名须满足 OSS 桶规则：3..63 位小写字母/数字/`-`，不含 `.`、无连续 `-`、首尾字母数字）；设了则所有容器共用该桶 |
+| `Motte:BlobStoring:Aliyun:CreateBucketIfNotExists` | `false` | 首次写入时桶不存在是否自动创建；默认关 |
+| `Motte:BlobStoring:Aliyun:UseSecurityTokenService` | `false` | 开启后用 STS AssumeRole 取临时凭证；进程内缓存并在到期前 60 秒刷新（不依赖 `IMotteCache`） |
+| `Motte:BlobStoring:Aliyun:RegionId` | `null` | 开启 STS 时必填 |
+| `Motte:BlobStoring:Aliyun:RoleArn` | `null` | 开启 STS 时必填 |
+| `Motte:BlobStoring:Aliyun:RoleSessionName` | `null` | 开启 STS 时必填 |
+| `Motte:BlobStoring:Aliyun:DurationSeconds` | `3600` | 开启 STS 时须 **900..3600** 秒 |
+| `Motte:BlobStoring:Aliyun:Policy` | `null` | 可选内联策略，缩窄临时凭证权限 |
+
+provider 名：`local`（内置，本地文件方式）、`minio`、`aliyun`；在 `Motte:BlobStoring:Containers:<n>:Provider` 点名。MinIO/OSS 模块还登记就绪探针 `blob-minio` / `blob-aliyun`（失败码 `Health.MinioUnavailable` / `Health.AliyunOssUnavailable`，响应不含 endpoint/凭证）；`blob-minio` 只检查默认 `Endpoint`，`PublicEndpoint`/`IntranetEndpoint` 是客户端侧地址，不参与服务端探活。
 
 ## 代码专属，配置里写了也不读
 

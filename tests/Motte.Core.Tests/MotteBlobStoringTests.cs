@@ -689,6 +689,26 @@ public sealed class MotteBlobStoringTests : IAsyncLifetime, IDisposable
     }
 
     [Fact]
+    public async Task SignedAccess_WithExplicitAddress_IsPassedToTheProvider()
+    {
+        var payload = new byte[16];
+        using var scope = Scope();
+        var storage = scope.ServiceProvider.GetRequiredService<IMotteBlobStorage>();
+        var saved = await storage.SaveAsync("signed", Write("share.bin", payload), TestContext.Current.CancellationToken);
+        Assert.True(saved.IsSuccess, Why(saved));
+
+        var explicitUrl = await storage.CreateReadAccessUrlAsync(
+            saved.Value.Id, TimeSpan.FromMinutes(10), MotteBlobEndpointKind.Public, TestContext.Current.CancellationToken);
+        Assert.True(explicitUrl.IsSuccess, Why(explicitUrl));
+        Assert.StartsWith("https://public.signed.invalid/", explicitUrl.Value, StringComparison.Ordinal);
+
+        IMotteBlobProvider legacy = new LyingProvider();
+        var unsupported = await legacy.CreateReadAccessUrlAsync(
+            "signed", "signed/2026/key", TimeSpan.FromMinutes(1), MotteBlobEndpointKind.Intranet, TestContext.Current.CancellationToken);
+        Assert.Equal(MotteBlobErrorCodes.Unsupported, unsupported.Error!.Code);
+    }
+
+    [Fact]
     public async Task StrangerCannotReadEvenWithTheKey()
     {
         var payload = new byte[] { 4, 5, 6 };
@@ -710,6 +730,44 @@ public sealed class MotteBlobStoringTests : IAsyncLifetime, IDisposable
         using var ownerAgain = Scope();
         Assert.True((await ownerAgain.ServiceProvider.GetRequiredService<IMotteBlobStorage>()
             .FindAsync(saved.Value.Id, TestContext.Current.CancellationToken)).IsSuccess);
+    }
+
+    [Fact]
+    public void KnownLength_IsReportedForSeekableSources_AndUnknownForOpaqueOnes()
+    {
+        var source = new MemoryStream([1, 2, 3, 4]);
+        source.Position = 1;
+        using (var digesting = new MotteBlobDigestingStream(source, 10))
+        {
+            Assert.Equal(3, digesting.TryGetRemainingLength());
+        }
+
+        using (var digesting = new MotteBlobDigestingStream(new OpaqueReadStream(), 10))
+        {
+            Assert.Null(digesting.TryGetRemainingLength());
+        }
+    }
+
+    [Fact]
+    public void ProviderAssemblies_ReferencedWithoutTheirModules_AreNotScannedIntoTheApplication()
+    {
+        var services = new ServiceCollection();
+        services.AddMotteApplication<BlobRulesOnlyModule>();
+
+        var blobImplementations = services
+            .Where(static descriptor => descriptor.ServiceType == typeof(IMotteBlobProvider))
+            .Select(static descriptor => descriptor.ImplementationType)
+            .ToArray();
+        Assert.Contains(typeof(LocalMotteBlobProvider), blobImplementations);
+        Assert.DoesNotContain(typeof(Motte.BlobStoring.Minio.MotteMinioBlobProvider), blobImplementations);
+        Assert.DoesNotContain(typeof(Motte.BlobStoring.Aliyun.MotteAliyunBlobProvider), blobImplementations);
+
+        Assert.DoesNotContain(services, static descriptor =>
+            descriptor.ServiceType == typeof(IMotteDependencyProbe)
+            && descriptor.ImplementationType == typeof(Motte.BlobStoring.Minio.MotteMinioBlobProbe));
+        Assert.DoesNotContain(services, static descriptor =>
+            descriptor.ServiceType == typeof(IMotteDependencyProbe)
+            && descriptor.ImplementationType == typeof(Motte.BlobStoring.Aliyun.MotteAliyunBlobProbe));
     }
 
     async Task<int> RowsAsync()
@@ -776,6 +834,13 @@ public sealed class MotteBlobStoringTests : IAsyncLifetime, IDisposable
 
         public ValueTask<MotteResult<string>> CreateReadAccessAsync(string container, string key, TimeSpan lifetime, CancellationToken cancellationToken)
             => ValueTask.FromResult(MotteResult<string>.Success($"https://signed.invalid/{container}/{lifetime.TotalMinutes:F0}"));
+
+        public ValueTask<MotteResult<string>> CreateReadAccessUrlAsync(
+            string container, string key, TimeSpan lifetime, MotteBlobEndpointKind endpoint, CancellationToken cancellationToken)
+            => endpoint == MotteBlobEndpointKind.Default
+                ? CreateReadAccessAsync(container, key, lifetime, cancellationToken)
+                : ValueTask.FromResult(MotteResult<string>.Success(
+                    $"https://{endpoint.ToString().ToLowerInvariant()}.signed.invalid/{container}/{lifetime.TotalMinutes:F0}"));
     }
 
     /// <summary>Produces its length in zero bytes without ever holding them.</summary>
@@ -813,6 +878,39 @@ public sealed class MotteBlobStoringTests : IAsyncLifetime, IDisposable
             _position += take;
             return ValueTask.FromResult(take);
         }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    /// <summary>An HTTP-request-like stream that cannot report a length or position.</summary>
+    sealed class OpaqueReadStream : Stream
+    {
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => 0;
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult(0);
 
         public override void Flush()
         {

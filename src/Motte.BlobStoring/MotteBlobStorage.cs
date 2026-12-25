@@ -84,7 +84,7 @@ public sealed class MotteBlobStorage(
         MotteResult<MotteBlobStored> stored;
         try
         {
-            stored = await provider.WriteAsync(container, key, payload, payload.BytesRead, cancellationToken);
+            stored = await provider.WriteAsync(container, key, payload, payload.TryGetRemainingLength() ?? -1, cancellationToken);
         }
         catch (MotteBlobSizeExceededException exception)
         {
@@ -223,7 +223,12 @@ public sealed class MotteBlobStorage(
         };
 
     /// <inheritdoc />
-    public async ValueTask<MotteResult<string>> CreateReadAccessAsync(string id, TimeSpan lifetime, CancellationToken cancellationToken = default)
+    public ValueTask<MotteResult<string>> CreateReadAccessAsync(string id, TimeSpan lifetime, CancellationToken cancellationToken = default)
+        => CreateReadAccessUrlAsync(id, lifetime, MotteBlobEndpointKind.Default, cancellationToken);
+
+    /// <inheritdoc />
+    public async ValueTask<MotteResult<string>> CreateReadAccessUrlAsync(
+        string id, TimeSpan lifetime, MotteBlobEndpointKind endpoint, CancellationToken cancellationToken = default)
     {
         var (record, failure) = await ReadAsync(id, MotteBlobAccess.Share, cancellationToken);
         if (record is null)
@@ -247,7 +252,7 @@ public sealed class MotteBlobStorage(
         }
 
         return await provider
-            .CreateReadAccessAsync(record.Container, record.Key, lifetime, cancellationToken);
+            .CreateReadAccessUrlAsync(record.Container, record.Key, lifetime, endpoint, cancellationToken);
     }
 
     /// <summary>

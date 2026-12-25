@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Motte.BlobStoring.Minio</PackageId>
+    <Description>MinIO backed object storage provider for Motte.BlobStoring.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Motte.BlobStoring\Motte.BlobStoring.csproj" />
+    <PackageReference Include="Minio" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+  </ItemGroup>
+</Project>

@@ -28,6 +28,8 @@ dotnet build Motte.slnx -c Release && ./tests/Motte.Core.Tests/bin/Release/net11
 | SQLite | 无 | 系统临时目录下的一次性库 | 用例自建自删，覆盖租户隔离、幂等、UoW、审计与实体写路径、集成事件事件箱 |
 | Redis | `MOTTE_REDIS_CONNECTION` | `127.0.0.1:6379,defaultDatabase=13` | 只用 13 号库自己的前缀命名空间，`ClearAsync` 不执行 FLUSHDB |
 | RabbitMQ | `MOTTE_RABBITMQ_CONNECTION` | 本仓根 `motte-test.rabbitmq.connection.local.txt` | 缺配置或连不上时真机用例 skip；只创建带 GUID 的临时 exchange/queue 并在结束时删除 |
+| MinIO | `MOTTE_MINIO_ENDPOINT` / `_ACCESS_KEY` / `_SECRET_KEY` / `_BUCKET`（可选 `_WITH_SSL` / `_REGION`） | 本仓根 `motte-test.minio.local.txt` | 缺配置或桶不可达时活靶用例 skip；只写/读/删带 GUID 的临时 key，桶由配置指定 |
+| 阿里云 OSS | `MOTTE_ALIYUN_OSS_ENDPOINT` / `_ACCESS_KEY_ID` / `_ACCESS_KEY_SECRET` / `_BUCKET` | 本仓根 `motte-test.aliyun-oss.local.txt` | 同上；STS 临时凭证尚无活靶用例 |
 
 **缓存面也要在服务端版本对上的靶上跑一遍**：本机 Windows 版 Redis 只有 5.0.14，而 `QuickRedisMotteCache` 依赖的是 SCAN 游标翻页、`TTL` 的 `-1/-2` 两种回复、ZSet 命令族这些**跨版本行为**——它们在 5.0 与线上常见的 6.2/7.x 上不完全同源，跑在旧靶上通过不等于跑在生产版本上通过。局域网那台 7.4.9 是现成的：
 
@@ -72,7 +74,33 @@ MOTTE_LIVE_DB=1 ./tests/Motte.Core.Tests/bin/Release/net11.0/Motte.Core.Tests.ex
 ./tests/Motte.Core.Tests/bin/Release/net11.0/Motte.Core.Tests.exe -class Motte.Core.Tests.MotteRabbitMqEventBusTests
 ```
 
-2026-12-19 本机整册：491 条 / 0 失败 / 22 skip（20 条既有 `MOTTE_LIVE_DB` 活库行 + 2 条事件箱活库行；RabbitMQ 真机已配置因而 4 条真机用例实跑）。`MOTTE_LIVE_DB=1` 另跑 `MotteEventBusLiveDbTests` 2 条通过。2026-12-22 新增 `MotteAggregateRootTests`（7 条）后本机整册：450 条 / 428 通过 / 22 skip / 0 失败。2026-12-23 新增 `MotteDddApplicationTests`（6 条）、对象映射更新器用例（2 条）与端点生成器新标记用例（1 条）后本机整册：459 条 / 437 通过 / 22 skip / 0 失败；同日分层修复新增非跟踪读取、实体构造租户捕获、`DomainService` 便利属性与审计名称断言后：462 条 / 440 通过 / 22 skip / 0 失败；补齐实体变更事件管线（`MotteEntityChangePipelineTests` 7 条，含 Outbox 同事务与同步器约定登记）后：469 条 / 447 通过 / 22 skip / 0 失败；同日代码审查修复与回归补充（回滚后同 scope 队列清理、事务 UoW 直接传输 post-commit、缺失 mapper、事件名稳定、命名空间边界、显式租户初始化、处理器自注册解析、Bearer 方案条件文档）后：475 条 / 453 通过 / 22 skip / 0 失败。
+2026-12-19 本机整册：491 条 / 0 失败 / 22 skip（20 条既有 `MOTTE_LIVE_DB` 活库行 + 2 条事件箱活库行；RabbitMQ 真机已配置因而 4 条真机用例实跑）。`MOTTE_LIVE_DB=1` 另跑 `MotteEventBusLiveDbTests` 2 条通过。2026-12-22 新增 `MotteAggregateRootTests`（7 条）后本机整册：450 条 / 428 通过 / 22 skip / 0 失败。2026-12-23 新增 `MotteDddApplicationTests`（6 条）、对象映射更新器用例（2 条）与端点生成器新标记用例（1 条）后本机整册：459 条 / 437 通过 / 22 skip / 0 失败；同日分层修复新增非跟踪读取、实体构造租户捕获、`DomainService` 便利属性与审计名称断言后：462 条 / 440 通过 / 22 skip / 0 失败；补齐实体变更事件管线（`MotteEntityChangePipelineTests` 7 条，含 Outbox 同事务与同步器约定登记）后：469 条 / 447 通过 / 22 skip / 0 失败；同日代码审查修复与回归补充（回滚后同 scope 队列清理、事务 UoW 直接传输 post-commit、缺失 mapper、事件名稳定、命名空间边界、显式租户初始化、处理器自注册解析、Bearer 方案条件文档）后：475 条 / 453 通过 / 22 skip / 0 失败。2026-12-25 分布式锁（1.7.0）后整册：540 条 / 518 通过 / 22 skip / 0 失败；同日对象存储 MinIO / 阿里云 OSS provider（1.8.0）离线用例后整册：574 条 / 550 通过 / 24 skip / 0 失败（两条新增 skip 为 MinIO/OSS 活靶未配置）；同日对象存储审查修复（MinIO Endpoint URL 规范化/TLS、未知长度剩余字节、failed multipart abort、OSS 裸 host 规范化）补 3 条离线用例后整册：577 条 / 553 通过 / 24 skip / 0 失败；同日 OSS CNAME 配置（`UseCname` 去掉 bucket 子域）补 1 条离线用例后整册：578 条 / 554 通过 / 24 skip / 0 失败；同日 MinIO 显式公网/内网地址选择（`MotteBlobEndpointKind` + `PublicEndpoint`/`IntranetEndpoint`）补 2 条离线用例后整册：580 条 / 556 通过 / 24 skip / 0 失败。
+
+## 对象存储活靶（MinIO / 阿里云 OSS）
+
+`MotteBlobStoringMinioTests.LiveMinio_MultipartRoundTripAndPresignedRead` 与 `MotteBlobStoringAliyunTests.LiveAliyunOss_RoundTripsAndPresigns` 默认 skip；没有活靶时离线用例照常跑（MinIO 用真 SDK + 模拟 S3 HTTP handler，OSS 用假 `IOss` + 假 HTTP）。
+
+配置文件是本仓根下的 `key=value` 文本（每行一项，`#` 注释）；环境变量优先：
+
+```text
+# motte-test.minio.local.txt
+Endpoint=127.0.0.1:9000
+AccessKey=...
+SecretKey=...
+Bucket=...
+WithSSL=false
+Region=us-east-1        # 可选
+```
+
+```text
+# motte-test.aliyun-oss.local.txt
+Endpoint=https://oss-cn-hangzhou.aliyuncs.com
+AccessKeyId=...
+AccessKeySecret=...
+Bucket=...
+```
+
+对应环境变量：`MOTTE_MINIO_ENDPOINT` / `MOTTE_MINIO_ACCESS_KEY` / `MOTTE_MINIO_SECRET_KEY` / `MOTTE_MINIO_BUCKET`（可选 `MOTTE_MINIO_WITH_SSL` / `MOTTE_MINIO_REGION`）与 `MOTTE_ALIYUN_OSS_ENDPOINT` / `MOTTE_ALIYUN_OSS_ACCESS_KEY_ID` / `MOTTE_ALIYUN_OSS_ACCESS_KEY_SECRET` / `MOTTE_ALIYUN_OSS_BUCKET`。文件已被 `*.local.txt` 忽略，不入库。活靶用例只写/读/删带 GUID 的临时 key；桶需预先存在且为私有读取策略，测试不创建/删除桶。STS 临时凭证的活靶尚未编写。
 
 
 ## 分析器口径

@@ -22,6 +22,11 @@ public interface IMotteBlobProvider
     MotteBlobCapabilities Capabilities { get; }
 
     /// <summary>Streams <paramref name="length"/> bytes from <paramref name="source"/> into <paramref name="key"/>.</summary>
+    /// <param name="container">Logical container the key belongs to.</param>
+    /// <param name="key">Framework-generated object key.</param>
+    /// <param name="source">Payload stream; the caller owns it and the provider must not dispose it.</param>
+    /// <param name="length">Exact byte count when the caller knows it, or <c>-1</c> when the stream has no known length.</param>
+    /// <param name="cancellationToken">Cancellation token for the transfer.</param>
     ValueTask<MotteResult<MotteBlobStored>> WriteAsync(string container, string key, Stream source, long length, CancellationToken cancellationToken);
 
     /// <summary>Opens a readable stream over an existing key.</summary>
@@ -32,6 +37,19 @@ public interface IMotteBlobProvider
 
     /// <summary>Mints a time-limited read URL. Implementations without <see cref="MotteBlobCapabilities.SignedReadUrls"/> return a failure.</summary>
     ValueTask<MotteResult<string>> CreateReadAccessAsync(string container, string key, TimeSpan lifetime, CancellationToken cancellationToken);
+
+    /// <summary>Mints a time-limited read URL for a specific network address, or reports <see cref="MotteBlobErrorCodes.Unsupported"/>.</summary>
+    ValueTask<MotteResult<string>> CreateReadAccessUrlAsync(
+        string container,
+        string key,
+        TimeSpan lifetime,
+        MotteBlobEndpointKind endpoint,
+        CancellationToken cancellationToken)
+        => endpoint == MotteBlobEndpointKind.Default
+            ? CreateReadAccessAsync(container, key, lifetime, cancellationToken)
+            : ValueTask.FromResult(MotteBlobResults.Failure<string>(
+                MotteBlobErrorCodes.Unsupported,
+                $"The provider cannot mint a {endpoint} read URL."));
 }
 
 /// <summary>What a provider reports after accepting bytes, so the framework can cross-check its own count.</summary>

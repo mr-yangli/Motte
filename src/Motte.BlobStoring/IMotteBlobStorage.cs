@@ -40,4 +40,11 @@ public interface IMotteBlobStorage
     /// Mints a time-limited read URL, or reports that this provider cannot, in which case the caller proxies the download.
     /// </summary>
     ValueTask<MotteResult<string>> CreateReadAccessAsync(string id, TimeSpan lifetime, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Mints a time-limited read URL pointing at <paramref name="endpoint"/>. Providers that do not know the requested
+    /// address answer <see cref="MotteBlobErrorCodes.Unsupported"/> so the caller can fall back to proxying.
+    /// </summary>
+    ValueTask<MotteResult<string>> CreateReadAccessUrlAsync(
+        string id, TimeSpan lifetime, MotteBlobEndpointKind endpoint, CancellationToken cancellationToken = default);
 }
