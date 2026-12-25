@@ -2,6 +2,12 @@
 
 版本号只在 `Directory.Build.props` 的 `<Version>` 上定义，本文件顶部小节必须与它一致；`MotteReleaseConsistencyTests` 在三处任一漂移时直接判红（props 版本、本节标题、`PackageReleaseNotes` 里写的版本）。
 
+## 1.7.0
+
+- **新增 `Motte.DistributedLocking` 与 `Motte.DistributedLocking.QuickRedis`（41 颗包）**：provider 中立的 `IMotteDistributedLock.TryAcquireAsync(name, timeout, ct)` 返回 `IMotteDistributedLockHandle?`（`Name`/`IsLost`/`HandleLostToken`，`DisposeAsync` 释放）；`Motte.DistributedLocking` 只出契约、不注册任何实现，缺 provider 不静默退化为进程内锁（与缓存同口径）。QuickRedis provider 走 `SET key token PX NX` 原子获取、属主令牌 Lua 比较删除与续期，选项节 `Motte:DistributedLocking:Redis`：`ConnectionString`（与 `Motte:Caching:Redis`、`Motte:Idempotency:Redis` 三处共用同一个 `IRedisClient`，同时配置须同值、不同在组合期抛，宿主显式注册的客户端优先）、`KeyPrefix`（空则 `motte:<入口程序集名>:lock:`）、`LeaseDuration`（默认 60s，1s..24h）、`RenewInterval`（默认 15s，看门狗默认开；`null` 关闭，设了须 ≥100ms 且 < 租约）。模块在图中却未配置连接串、也没显式 `AddMotteRedisDistributedLocking` 时应用初始化即失败；就绪探针 `distributed-lock`（失败只回 `Health.DistributedLockingUnavailable`，不泄露地址）只在 provider 注册后登记。只保证单 Redis 主节点下的互斥：异步主从切换窗口内可能短暂双持，写路径仍需数据库唯一约束/幂等兜底；不可重入、不保证公平、名字是全局键（租户维度由调用方写进 name）。本轮不做内存/Local 与 QuickSql provider，现有 `IMotteRetentionGate` 与 Outbox/Inbox 租约保持不动；口径与实测见 [docs/distributed-locking.md](docs/distributed-locking.md)。
+- **文档**：`docs/architecture.md` 修订 §3「不单独提供通用分布式锁」的口径并新增 §11.8；`docs/configuration.md` 补 `Motte:DistributedLocking:Redis` 四行与三处连接串共用说明；README 安装清单、包表与已知边界、`docs/todo.md` 同步。
+- **测试**：新增 `MotteDistributedLockingTests`（9 条：模块初始化缺 provider 失败且初始化前探针不在集合、配置绑定、显式注册、选项边界、参数校验、默认前缀、单例与探针注册、探针失败不泄露消息、不可达端点探针 5s 预算内失败且不含地址）与 `MotteRedisDistributedLockingTests`（9 条真 Redis：互斥与即时释放、等待与超时、租约过期接管与旧持有者不误删、看门狗续期（2s 租约/300ms 续期/3.2s 持锁）、失锁感知、取消无限等待、先销毁客户端再释放不抛、前缀隔离、探针就绪），`MotteRedisConfigurationTests` 补 6 条覆盖缓存/幂等/锁三处连接串共享与冲突；四条关键守卫做过改坏看红（`RenewInterval` 下限、模块初始化检查、释放 try/catch、探针 `Ignore`）并已恢复；本机整册 540 条 / 518 通过 / 22 skip / 0 失败（9 条锁实测打到本机 Redis 全绿），Release 构建零警零错。
+
 ## 1.6.2
 
 - **去掉 `LazyGet*` 冗余入口**：缓存已经做在 `MotteLazyServiceProvider.GetService(Type)`/`GetKeyedService` 上，`GetRequiredService<T>()`/`GetService<T>()` 等标准 `IServiceProvider` 扩展方法经它取值时行为与原来的 `LazyGet*` 完全一致，因此 `IMotteLazyServiceProvider` 精简为只继承 `IKeyedServiceProvider`，不再声明便捷/默认值/工厂方法。`ApplicationService`/`DomainService` 改回标准扩展方法解析依赖，`Logger` 用 `field ??=` 缓存（仍回退 `NullLoggerFactory.Instance`）；离线测试册 516 条 / 494 通过 / 22 skip / 0 失败。

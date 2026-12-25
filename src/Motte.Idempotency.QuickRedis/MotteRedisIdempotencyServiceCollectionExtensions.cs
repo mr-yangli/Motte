@@ -10,8 +10,9 @@ namespace Motte.Idempotency.QuickRedis;
 /// <summary>Registration helpers for the QuickRedis backed idempotency store.</summary>
 public static class MotteRedisIdempotencyServiceCollectionExtensions
 {
-    // Kept in sync with Motte.Caching.QuickRedis: both providers register the shared standalone client
-    // and must reject a second, different configured connection string instead of silently reusing the first.
+    // Kept in sync with Motte.Caching.QuickRedis and Motte.DistributedLocking.QuickRedis: all three
+    // providers register the shared standalone client and must reject a second, different configured
+    // connection string instead of silently reusing the first.
     const string RedisConnectionRegistrationKey = "Motte:QuickRedis:ConnectionStringRegistration";
 
     /// <summary>
@@ -75,7 +76,7 @@ public static class MotteRedisIdempotencyServiceCollectionExtensions
                 {
                     throw new InvalidOperationException(
                         "Conflicting Redis connection strings were configured for the shared IRedisClient. " +
-                        "Use the same connection string for caching and idempotency, or register IRedisClient explicitly.");
+                        "Use the same connection string for caching, idempotency and distributed locking, or register IRedisClient explicitly.");
                 }
 
                 return;

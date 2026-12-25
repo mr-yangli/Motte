@@ -2,6 +2,7 @@
   <Folder Name="/docs/">
     <File Path="docs/architecture.md" />
     <File Path="docs/configuration.md" />
+    <File Path="docs/distributed-locking.md" />
     <File Path="docs/messaging.md" />
     <File Path="docs/module-guide.md" />
     <File Path="docs/object-storage.md" />
@@ -28,6 +29,8 @@
     <Project Path="src/Motte.ObjectMapping.Mapperly/Motte.ObjectMapping.Mapperly.csproj" />
     <Project Path="src/Motte.Caching/Motte.Caching.csproj" />
     <Project Path="src/Motte.Caching.QuickRedis/Motte.Caching.QuickRedis.csproj" />
+    <Project Path="src/Motte.DistributedLocking/Motte.DistributedLocking.csproj" />
+    <Project Path="src/Motte.DistributedLocking.QuickRedis/Motte.DistributedLocking.QuickRedis.csproj" />
     <Project Path="src/Motte.QuickSql/Motte.QuickSql.csproj" />
     <Project Path="src/Motte.AuditLogging/Motte.AuditLogging.csproj" />
     <Project Path="src/Motte.Settings/Motte.Settings.csproj" />

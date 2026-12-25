@@ -28,6 +28,7 @@
 | `Motte:Settings:Options` | `MotteSettingsOptions` | `Motte.Settings` |
 | `Motte:Caching:Redis` | `MotteRedisCachingOptions` | `Motte.Caching.QuickRedis` |
 | `Motte:Idempotency:Redis` | `MotteRedisIdempotencyOptions` | `Motte.Idempotency.QuickRedis` |
+| `Motte:DistributedLocking:Redis` | `MotteRedisDistributedLockingOptions` | `Motte.DistributedLocking.QuickRedis` |
 | `Motte:BlobStoring` | `MotteBlobStoringOptions` | `Motte.BlobStoring` |
 | `Motte:Localization` | `MotteLocalizationOptions` | `Motte.Localization` |
 
@@ -205,7 +206,7 @@
 | `Motte:MultiTenancy:DomainMappings:<n>:Host` / `:TenantKey` | — | 不带端口的 host（不区分大小写），先于客户端候选求值；`TenantKey` 指向未登记的租户、host 带端口都启动即拒 |
 | `Motte:Settings:CacheDuration` | `30s` | 设置值改就是为了生效，别放大 |
 | `Motte:Settings:ConfigurationPrefix` | `Motte:Settings` | 覆盖链"部署级"的前缀 |
-| `Motte:Caching:Redis:ConnectionString` | `null` | 设了由模块自己建连接；与 `Motte:Idempotency:Redis:ConnectionString` 同时配置时两者必须相同，不同在组合期抛 `InvalidOperationException`；宿主显式注册的 `IRedisClient` 优先 |
+| `Motte:Caching:Redis:ConnectionString` | `null` | 设了由模块自己建连接；与 `Motte:Idempotency:Redis:ConnectionString`、`Motte:DistributedLocking:Redis:ConnectionString` 同时配置时三处必须相同，不同在组合期抛 `InvalidOperationException`；宿主显式注册的 `IRedisClient` 优先 |
 | `Motte:Caching:Redis:KeyPrefix` | `null` | 空则回落成 `motte:<入口程序集名>:cache:`；容量与淘汰是服务端的事 |
 | `Motte:Caching:Redis:ScanPageSize` | `500` | **10..10000** |
 | `Motte:Caching:Redis:UseUnlink` | `true` | 开着走 UNLINK（释放在命令循环外，失效模式匹配到大集合时才重要）；服务端或集群代理拒绝时自动回退 DEL，关掉则直接用 DEL |
@@ -213,8 +214,12 @@
 | `Motte:Idempotency:MaxResponseBodyBytes` | `1 MiB` | 留存以便重放的最大响应体 |
 | `Motte:Idempotency:InProgressLease` | `5m` | 未完成占位挡重试的时长，必须盖过最慢端点 |
 | `Motte:Idempotency:RetentionPeriod` | `24h` | 已完成响应可重放多久 |
-| `Motte:Idempotency:Redis:ConnectionString` | `null` | 设了由模块自己建连接（与 `Motte:Caching:Redis` 共用同一个 `IRedisClient` 单例；两处同时配置须同值，不同在组合期抛 `InvalidOperationException`）。模块在图中而既未设本键也没有显式 `IMotteIdempotencyStore` 时应用初始化即拒，不静默禁用中间件；宿主显式注册的 `IRedisClient` 优先 |
+| `Motte:Idempotency:Redis:ConnectionString` | `null` | 设了由模块自己建连接（与 `Motte:Caching:Redis`、`Motte:DistributedLocking:Redis` 共用同一个 `IRedisClient` 单例；几处同时配置须同值，不同在组合期抛 `InvalidOperationException`）。模块在图中而既未设本键也没有显式 `IMotteIdempotencyStore` 时应用初始化即拒，不静默禁用中间件；宿主显式注册的 `IRedisClient` 优先 |
 | `Motte:Idempotency:Redis:KeyPrefix` | `null` | 空则回落成 `motte:<入口程序集名>:idempotency:`；租约与保留期由键级 TTL 实现 |
+| `Motte:DistributedLocking:Redis:ConnectionString` | `null` | 设了由模块自己建连接（与 `Motte:Caching:Redis`、`Motte:Idempotency:Redis` 共用同一个 `IRedisClient` 单例；几处同时配置须同值，不同在组合期抛 `InvalidOperationException`）。模块在图中而既未设本键也没有显式 `IMotteDistributedLock` 时应用初始化即拒；宿主显式注册的 `IRedisClient` 优先 |
+| `Motte:DistributedLocking:Redis:KeyPrefix` | `null` | 空则回落成 `motte:<入口程序集名>:lock:`；锁名是全局键，租户维度由调用方写进 name |
+| `Motte:DistributedLocking:Redis:LeaseDuration` | `60s` | **1s..24h**；未续期时的存活上限（持有者死亡后到期自动可被获取） |
+| `Motte:DistributedLocking:Redis:RenewInterval` | `15s` | 看门狗续期间隔，须 **≥100ms 且 < `LeaseDuration`**；`null` 关闭续期（仅临界区可证明短于租约时），关闭后自然过期不会翻转 `IsLost` |
 | `Motte:ApiCrypto:Enable` | `false` | 是否启用协商式 API 加解密；中间件与会话端点按它判断 |
 | `Motte:ApiCrypto:KeyVersion` | `1` | 公钥版本，用于轮换识别 |
 | `Motte:ApiCrypto:SessionKeyTtlMinutes` | `120` | **1..1440**；会话 AES 密钥有效期 |

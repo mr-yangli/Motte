@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Motte.DistributedLocking</PackageId>
+    <Description>Provider-neutral distributed locking contracts for Motte; the host chooses the provider.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Motte.Core\Motte.Core.csproj" />
+  </ItemGroup>
+</Project>

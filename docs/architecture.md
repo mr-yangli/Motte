@@ -30,6 +30,7 @@
 | ORM | QuickSql；实体 ID 使用 QuickId |
 | 后台作业 | QuickJob 用于 cron、interval、scheduled、on-demand 作业 |
 | 缓存/协调 | `Motte.Caching` 只出契约、不注册任何实现；provider 由运行项目决定（默认集成 `Motte.Caching.QuickRedis`）。缺 provider 且图中有消费者时启动期抛错，绝不静默退化为节点本地缓存。缓存不作为持久化队列或 SQL 事务替代品 |
+| 分布式锁 | `Motte.DistributedLocking` 只出契约、不注册实现；生产 provider 为 `Motte.DistributedLocking.QuickRedis`（§11.8）。不提供内存 provider，缺 provider 不静默退化；只保证单 Redis 主节点下的互斥，写入去重仍靠数据库约束/幂等 |
 | 依赖注入注册 | 符合命名/接口约定的实现（仓储、领域事件 handler、各类 contributor、模块类）在**启动期按约定扫描自动注册**，扫描根由宿主给出；AOT/裁剪是**预留 profile**，当前不要求也不宣称支持（§12.2） |
 | 认证 | JWT Bearer 与权限基础设施；身份模型由应用层提供，不依赖 ASP.NET Core Identity |
 | 租户 | 混合策略：共享数据库与每租户独立数据库按租户配置 |
@@ -293,7 +294,7 @@ EventBus.RabbitMq     -> EventBus.Abstractions
 BackgroundJobs.QuickSql -> BackgroundJobs.QuickJob + QuickSql
 ```
 
-不要建立没有实际用例的通用层：本方案不单独提供租户 Features、通用分布式锁、Castle runtime proxy 或 AWS/S3 provider。多实例后台任务通过 QuickJob 的持久 Store/claim lease 与幂等约束处理；若将来出现无法由这些能力满足的跨模块锁需求，再单独评估锁抽象。
+不要建立没有实际用例的通用层：本方案不单独提供租户 Features、Castle runtime proxy 或 AWS/S3 provider。多实例后台任务通过 QuickJob 的持久 Store/claim lease 与幂等约束处理；跨模块/跨进程的通用互斥由 §11.8 的 `Motte.DistributedLocking` 契约与 QuickRedis provider 提供（1.7.0），缺 provider 不静默退化。
 
 动态代理默认由编译期生成接口代理：`[MotteProxy]` 标记接口后，随 `Motte.DynamicProxy` 包分发的 `Motte.DynamicProxy.Generators` 在接口所在程序集生成 `{去掉前导 I 的接口名}Proxy.Create(target, services, params IMotteProxyInterceptor[])` 工厂，拦截器由宿主显式注册并按传入顺序从外到内执行。支持 `Task` / `Task<T>` / `ValueTask` / `ValueTask<T>` / 同步返回值 / `void`；泛型、嵌套或 file-local 接口、属性/事件、泛型方法、`ref`/`out`/`in` 参数、ref 返回与 ref struct/指针类型以 `MOTTEPROXY001`/`MOTTEPROXY002` 编译诊断拒绝，不静默回退到运行时反射代理；代理只覆盖框架 DI 注册的服务，不代理手动 `new` 的对象或领域实体。动态代理不负责生成 HTTP endpoint。依赖注入以构造函数注入为主；仅对标记 `[MotteInject]` 的可写属性（目前为 `ApplicationService`/`DomainService` 的 `LazyServiceProvider`）在容器解析后做属性注入，按实现类型注册的描述符改写为工厂激活，`IMotteLazyServiceProvider` 由 `AddMotteApplication` 注册为瞬态并按服务实例缓存解析结果。
 
@@ -1029,6 +1030,12 @@ URL 的查询串在写库前逐值过脱敏器（`?refreshToken=…` 变 `?refre
 
 框架内置的删除谓词索引（`MotteIdempotency.ExpiresAt`、`MotteAuditLog(Application, ExecutionTime)`）；应用层可为自己的刷新令牌等参与者添加同类索引已写进实体：跨租户扫描用不上 `(TenantId, ExecutionTime)` 的前导列，没索引就是全表扫 + 排序，一轮最多 100 批。每种数据单独可关：`IdempotencyGracePeriod`、`RefreshTokenGracePeriod`、`AuditLogRetention` 都是可空时长，`null` 表示这一类永久保留、其余照旧清理——一个运维眼里的垃圾，另一个眼里的证据，不该用一个总开关绑架三张表。默认口径（明确取舍）：清理**默认开启**，因为这三张表只会涨不会落；但真正的破坏性一档仍由人触发——审计日志没有 `AuditLogRetention` 就一条都不删。表还不存在（还没跑迁移）时参与者失败被记为错误、其余参与者照跑，下一轮再来；有了租约，这种刷屏从每副本一次变成整簇一次。
 
+### 11.8 分布式锁
+
+- 契约 `Motte.DistributedLocking`（`IMotteDistributedLock.TryAcquireAsync(name, timeout, ct)` → `IMotteDistributedLockHandle?`，句柄带 `Name`/`IsLost`/`HandleLostToken`/`DisposeAsync`）只出契约、不注册实现；provider `Motte.DistributedLocking.QuickRedis` 以 `SET key token PX NX` 获取、属主令牌 Lua 比较删除与续期，选项节 `Motte:DistributedLocking:Redis`。
+- 口径：不提供内存/Local provider；模块在图中却没有任何 `IMotteDistributedLock` 实现时应用初始化失败；就绪探针 `distributed-lock`（失败只回 `Health.DistributedLockingUnavailable`）只在 provider 注册时登记。默认 `LeaseDuration = 60s`、`RenewInterval = 15s`（看门狗默认开，`null` 关闭），`KeyPrefix` 空则 `motte:<入口程序集名>:lock:`；与 `Motte.Caching.QuickRedis`、`Motte.Idempotency.QuickRedis` 共用同一个 `IRedisClient`（三处同时配置连接串须同值，不同在组合期抛）。
+- 边界：名字是全局键、不可重入、不保证公平、不做 RedLock；只保证单 Redis 主节点下的互斥——异步主从切换窗口内可能短暂双持，写路径仍由数据库唯一约束/幂等兜底。现有 `IMotteRetentionGate` 与 Outbox/Inbox 租约保持 QuickSql 行租约不动；`Motte.DistributedLocking.QuickSql` 不在 1.7.0 范围。实现与实测见 [distributed-locking.md](./distributed-locking.md)。
+
 ## 12. 性能、可观测性与 .NET 11
 
 ### 12.1 性能原则
@@ -1166,7 +1173,7 @@ public interface IBlobAppService : IApplicationService
 
 ### Phase 5 — 消息、后台作业、实时通信、通知与存储 provider
 
-- 实现 bounded local queue、RabbitMQ、Outbox/Inbox、QuickJob Host/执行 scope、QuickSql `IJobStore` adapter、SignalR、短信 provider、MinIO、阿里云 OSS 和 local storage。
+- 实现 bounded local queue、RabbitMQ、Outbox/Inbox、QuickJob Host/执行 scope、QuickSql `IJobStore` adapter、SignalR、短信 provider、MinIO、阿里云 OSS 和 local storage（分布式锁已按 §11.8 先行落地：`Motte.DistributedLocking` + `Motte.DistributedLocking.QuickRedis`）。
 - 做 broker/数据库重启恢复、publisher confirm 后重放、重复消费幂等、DLQ replay、job lease 过期及 provider 故障测试、SignalR 认证/租户 group 隔离、短信回执/重试、大文件流式与私有访问测试。
 
 ### Phase 6 — 性能、兼容性与发布

@@ -24,10 +24,11 @@ dotnet add package Motte.AuditLogging
 dotnet add package Motte.Settings.QuickSql
 dotnet add package Motte.Localization
 dotnet add package Motte.Caching.QuickRedis # 缓存 provider：由宿主选择
+dotnet add package Motte.DistributedLocking.QuickRedis # 分布式锁 provider：由宿主选择
 dotnet add package QuickSql.Providers.PostgreSql  # 数据库驱动由应用侧自装
 ```
 
-包名与命名空间同名，都是一个词：装 `Motte.Authentication.Jwt`，写 `using Motte.Authentication.Jwt;`。例外是 `Motte.Core`——它的类型在 `Motte.Modularity` / `Motte.Options` / `Motte.Results` / `Motte.Conventions` / `Motte.Id` 下；DDD 分层包按层命名空间组织：`Motte.Ddd.Domain[.Shared]` 在 `Motte.Domain.*`，`Motte.Ddd.Application[.Contracts]` 在 `Motte.Application.*`（§4.1 把内核按能力命名空间定为约定）。1.0.0 曾上架二十七颗 `Motte.*`；1.2.0 移除 `Motte.Identity`，1.3.0 新增 `Motte.Ddd.Domain`，1.4.0 新增 `Motte.Ddd.Domain.Shared`、`Motte.Ddd.Application.Contracts`、`Motte.Ddd.Application`，1.5.0 新增 `Motte.AspNetCore.HttpApi.Abstractions`，1.5.3 新增 `Motte.Idempotency.QuickRedis`，1.5.4 新增 `Motte.Localization` 与 `Motte.Localization.Abstractions`（当前三十九颗），发包口径与实测教训见 [`docs/architecture.md` §4.2](docs/architecture.md)。
+包名与命名空间同名，都是一个词：装 `Motte.Authentication.Jwt`，写 `using Motte.Authentication.Jwt;`。例外是 `Motte.Core`——它的类型在 `Motte.Modularity` / `Motte.Options` / `Motte.Results` / `Motte.Conventions` / `Motte.Id` 下；DDD 分层包按层命名空间组织：`Motte.Ddd.Domain[.Shared]` 在 `Motte.Domain.*`，`Motte.Ddd.Application[.Contracts]` 在 `Motte.Application.*`（§4.1 把内核按能力命名空间定为约定）。1.0.0 曾上架二十七颗 `Motte.*`；1.2.0 移除 `Motte.Identity`，1.3.0 新增 `Motte.Ddd.Domain`，1.4.0 新增 `Motte.Ddd.Domain.Shared`、`Motte.Ddd.Application.Contracts`、`Motte.Ddd.Application`，1.5.0 新增 `Motte.AspNetCore.HttpApi.Abstractions`，1.5.3 新增 `Motte.Idempotency.QuickRedis`，1.5.4 新增 `Motte.Localization` 与 `Motte.Localization.Abstractions`，1.7.0 新增 `Motte.DistributedLocking` 与 `Motte.DistributedLocking.QuickRedis`（当前四十一颗），发包口径与实测教训见 [`docs/architecture.md` §4.2](docs/architecture.md)。
 名字改过一次是不得已——nuget.org 把 `Atrium.*` 整批 ID 预留了（页面 404、搜索无同名包，推送仍得 409
 “The package ID is reserved”），而”查得到空位”在画廊上并不等于”允许你用”，只能推一颗才知道。更早的 `Spark.*`
 同样因为被占用而放弃。所以现在的口径是：一个词，包名 = 命名空间 = 仓库名。
@@ -90,6 +91,7 @@ app.Run();
 | `Motte.Authorization[.Abstractions]` | 权限目录、值 provider、按主体的代次化缓存与失效、资源级授权 |
 | `Motte.Authentication.Jwt` | 签发与 Bearer 校验（`kid` 轮换、锁死 HS256）；不依赖 AspNetCore/Scalar/OpenAPI；身份模型与登录/刷新/登出端点由应用层承接 |
 | `Motte.Caching[.QuickRedis]` | provider 中立的缓存契约（键管理/Hash/Set/ZSet）与其 QuickRedis 实现 |
+| `Motte.DistributedLocking[.QuickRedis]` | provider 中立的分布式锁契约（`TryAcquireAsync` → 句柄 `Name`/`IsLost`/`HandleLostToken`、属主令牌释放）与其 QuickRedis provider（`SET NX PX` 获取、Lua 比较删除与续期、看门狗默认开）；只保证单 Redis 主节点下的互斥（[distributed-locking.md](docs/distributed-locking.md)） |
 | `Motte.Settings[.QuickSql]` | 声明式设置与覆盖链：用户 → 租户 → 主机 → 部署配置 → 默认，敏感项不回显 |
 | `Motte.AuditLogging` | 四类审计记录（操作/动作/变更/错误）、按名脱敏、与业务同事务提交 |
 | `Motte.EventBus.[Abstractions|Local]` | 领域事件与工作单元相位绑定 |
@@ -119,6 +121,7 @@ app.Run();
 - 模块只替换自己登记过的占位实现（`TryAddFrameworkDefault`/`ReplaceFrameworkDefault`）：宿主显式注册的 `ICurrentUser`、`IPermissionGrantStore`、`ITenantMemberValidator` 不会被框架盖掉（§3.4）。
 - 生成的端点默认进工作单元；隔离级别默认 `Unspecified`，因为命名级别是要求而不是提示——存储不支持时直接拒绝开事务（§9.3）。
 - 数据保留：清理默认开启，但只删确定是垃圾的两类；审计日志除非显式设 `AuditLogRetention` 否则一条不删。多副本靠 `MotteRetentionLease` 租约轮流跑，不是每副本各扫一遍（§11.7）。
+- 分布式锁只到「契约 + QuickRedis provider」：不提供内存/Local provider（多副本下会静默各锁各的），本轮也不提供 `Motte.DistributedLocking.QuickSql`；现有 `IMotteRetentionGate` 与 Outbox/Inbox 租约仍是 QuickSql 行租约，不经 Redis。只保证单 Redis 主节点下的互斥——异步主从切换窗口内可能短暂双持，关键写入仍需数据库唯一约束/幂等兜底；锁不可重入、不保证公平，名字是全局键（§11.8）。
 - 默认仓储按 ABP 口径自动发布（注入 `IRepository<TEntity, TKey>` 即可用，通用契约在 `Motte.Domain.Repositories`、默认实现与查询形状属于 QuickSql）：排序传字符串、没有 `includeDetails`、没有 object 键别名、不提供硬删；详情读取可用 `tracking: false` 显式跳过跟踪（§5.4）。
 - 审计日志的删除只发生在本应用设了保留期的那些行上；`IMotteAuditLogWriter` 之外没有第二套写入口（§11.1.1）。
 - 跨租户数据访问只有 `IMotteCrossTenantScope.RunAsync` 会挂起租户过滤与写闸，它会写一条 warning 级日志；`RunForTenantAsync` 保持隔离。

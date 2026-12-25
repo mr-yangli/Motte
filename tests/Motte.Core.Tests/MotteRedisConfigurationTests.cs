@@ -2,6 +2,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Motte.Caching;
 using Motte.Caching.QuickRedis;
+using Motte.DistributedLocking;
+using Motte.DistributedLocking.QuickRedis;
 using Motte.Idempotency;
 using Motte.Idempotency.QuickRedis;
 using Motte.Modularity;
@@ -11,8 +13,8 @@ using Xunit;
 namespace Motte.Core.Tests;
 
 /// <summary>
-/// Pins the shared QuickRedis client registration: cache and idempotency may share one client only when
-/// they ask for the same server, and a host-registered client keeps priority.
+/// Pins the shared QuickRedis client registration: cache, idempotency and distributed locking may share one
+/// client only when they ask for the same server, and a host-registered client keeps priority.
 /// </summary>
 public sealed class MotteRedisConfigurationTests
 {
@@ -132,6 +134,97 @@ public sealed class MotteRedisConfigurationTests
         Assert.Contains("Conflicting Redis connection strings", cause.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task ConnectionStringOverloads_ShareOneClientAcrossCacheIdempotencyAndLock()
+    {
+        var services = new ServiceCollection();
+        services.AddMotteRedisCache(First);
+        services.AddMotteRedisIdempotency(First);
+        services.AddMotteRedisDistributedLocking(First);
+
+        Assert.Single(services, static descriptor => descriptor.ServiceType == typeof(IRedisClient));
+        await using var provider = services.BuildServiceProvider(
+            new ServiceProviderOptions { ValidateScopes = true });
+        using var scope = provider.CreateScope();
+        var shared = provider.GetRequiredService<IRedisClient>();
+
+        Assert.Same(shared, scope.ServiceProvider.GetRequiredService<IRedisClient>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IMotteCache>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IMotteIdempotencyStore>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IMotteDistributedLock>());
+    }
+
+    [Fact]
+    public void ConnectionStringOverloads_RejectConflictingConnectionStringsWithDistributedLocking()
+    {
+        var services = new ServiceCollection();
+        services.AddMotteRedisCache(First);
+
+        var failure = Assert.Throws<InvalidOperationException>(
+            () => services.AddMotteRedisDistributedLocking(Second));
+
+        Assert.Contains("Conflicting Redis connection strings", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ConnectionStringOverloads_RejectConflictingConnectionStringsInEitherOrderWithDistributedLocking()
+    {
+        var services = new ServiceCollection();
+        services.AddMotteRedisDistributedLocking(First);
+
+        var failure = Assert.Throws<InvalidOperationException>(
+            () => services.AddMotteRedisIdempotency(Second));
+
+        Assert.Contains("Conflicting Redis connection strings", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ExplicitHostClient_KeepsPriorityOverConfiguredDistributedLockConnectionString()
+    {
+        await using var explicitClient = QuickRedisClient.Standalone(First);
+        var services = new ServiceCollection();
+        services.AddSingleton<IRedisClient>(explicitClient);
+        services.AddMotteRedisDistributedLocking(Second);
+
+        Assert.Single(services, static descriptor => descriptor.ServiceType == typeof(IRedisClient));
+        await using var provider = services.BuildServiceProvider(
+            new ServiceProviderOptions { ValidateScopes = true });
+        using var scope = provider.CreateScope();
+
+        Assert.Same(explicitClient, scope.ServiceProvider.GetRequiredService<IRedisClient>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IMotteDistributedLock>());
+    }
+
+    [Fact]
+    public async Task ConfiguredModules_ShareTheClientAcrossCacheIdempotencyAndLock()
+    {
+        var configuration = CreateConfigurationWithLock(First, First, First);
+        var services = new ServiceCollection();
+        services.AddMotteApplication<RedisConfigurationWithLockHostModule>(configuration);
+
+        Assert.Single(services, static descriptor => descriptor.ServiceType == typeof(IRedisClient));
+        await using var provider = services.BuildServiceProvider(
+            new ServiceProviderOptions { ValidateScopes = true });
+        using var scope = provider.CreateScope();
+
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IMotteCache>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IMotteIdempotencyStore>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<IMotteDistributedLock>());
+    }
+
+    [Fact]
+    public void ConfiguredModules_RejectConflictingDistributedLockConnectionString()
+    {
+        var configuration = CreateConfigurationWithLock(First, First, Second);
+        var services = new ServiceCollection();
+
+        var failure = Assert.Throws<MotteModuleException>(
+            () => services.AddMotteApplication<RedisConfigurationWithLockHostModule>(configuration));
+
+        var cause = Assert.IsType<InvalidOperationException>(failure.InnerException);
+        Assert.Contains("Conflicting Redis connection strings", cause.Message, StringComparison.Ordinal);
+    }
+
     static IConfiguration CreateConfiguration(string cacheConnectionString, string idempotencyConnectionString)
         => new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -141,6 +234,25 @@ public sealed class MotteRedisConfigurationTests
             })
             .Build();
 
+    static IConfiguration CreateConfigurationWithLock(
+        string cacheConnectionString,
+        string idempotencyConnectionString,
+        string lockConnectionString)
+        => new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Motte:Caching:Redis:ConnectionString"] = cacheConnectionString,
+                ["Motte:Idempotency:Redis:ConnectionString"] = idempotencyConnectionString,
+                ["Motte:DistributedLocking:Redis:ConnectionString"] = lockConnectionString,
+            })
+            .Build();
+
     [DependsOn(typeof(MotteCachingQuickRedisModule), typeof(MotteIdempotencyQuickRedisModule))]
     sealed class RedisConfigurationHostModule : MotteModule;
+
+    [DependsOn(
+        typeof(MotteCachingQuickRedisModule),
+        typeof(MotteIdempotencyQuickRedisModule),
+        typeof(MotteDistributedLockingQuickRedisModule))]
+    sealed class RedisConfigurationWithLockHostModule : MotteModule;
 }

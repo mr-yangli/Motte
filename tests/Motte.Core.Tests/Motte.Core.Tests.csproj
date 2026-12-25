@@ -39,6 +39,8 @@
     <ProjectReference Include="..\..\src\Motte.MultiTenancy\Motte.MultiTenancy.csproj" />
     <ProjectReference Include="..\..\src\Motte.Caching\Motte.Caching.csproj" />
     <ProjectReference Include="..\..\src\Motte.Caching.QuickRedis\Motte.Caching.QuickRedis.csproj" />
+    <ProjectReference Include="..\..\src\Motte.DistributedLocking\Motte.DistributedLocking.csproj" />
+    <ProjectReference Include="..\..\src\Motte.DistributedLocking.QuickRedis\Motte.DistributedLocking.QuickRedis.csproj" />
     <ProjectReference Include="..\..\src\Motte.Data\Motte.Data.csproj" />
     <ProjectReference Include="..\..\src\Motte.Uow\Motte.Uow.csproj" />
     <ProjectReference Include="..\..\src\Motte.EventBus.Abstractions\Motte.EventBus.Abstractions.csproj" />

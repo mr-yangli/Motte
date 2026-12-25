@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Motte.DistributedLocking.QuickRedis</PackageId>
+    <Description>QuickRedis backed distributed lock provider for Motte, so a critical section runs on one instance at a time.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Motte.Core\Motte.Core.csproj" />
+    <ProjectReference Include="..\Motte.DistributedLocking\Motte.DistributedLocking.csproj" />
+    <PackageReference Include="Quick.Redis" />
+  </ItemGroup>
+</Project>
