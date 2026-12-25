@@ -9,5 +9,7 @@
     <ProjectReference Include="..\Motte.Security\Motte.Security.csproj" />
     <ProjectReference Include="..\Motte.MultiTenancy.Abstractions\Motte.MultiTenancy.Abstractions.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <!-- IdentityModel 8.19.2 pulls Microsoft.Bcl.Cryptography 10.0.2, which is affected by CVE-2026-128145. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" />
   </ItemGroup>
 </Project>

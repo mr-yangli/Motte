@@ -32,6 +32,7 @@
 | `Motte:BlobStoring` | `MotteBlobStoringOptions` | `Motte.BlobStoring` |
 | `Motte:BlobStoring:Minio` | `MotteMinioBlobOptions` | `Motte.BlobStoring.Minio` |
 | `Motte:BlobStoring:Aliyun` | `MotteAliyunBlobOptions` | `Motte.BlobStoring.Aliyun` |
+| `Motte:Sms:Aliyun` | `MotteAliyunSmsOptions` | `Motte.Sms.Aliyun` |
 | `Motte:Localization` | `MotteLocalizationOptions` | `Motte.Localization` |
 
 `Motte:Settings:Options` 是显式覆盖推导的结果——`Motte:Settings` 那一层留给设置覆盖链的"部署级"取值，两者不能混用（见 §设置）。
@@ -259,6 +260,16 @@
 | `Motte:BlobStoring:Aliyun:RoleSessionName` | `null` | 开启 STS 时必填 |
 | `Motte:BlobStoring:Aliyun:DurationSeconds` | `3600` | 开启 STS 时须 **900..3600** 秒 |
 | `Motte:BlobStoring:Aliyun:Policy` | `null` | 可选内联策略，缩窄临时凭证权限 |
+| `Motte:Sms:Aliyun:Endpoint` | `dysmsapi.aliyuncs.com` | 裸 host 或绝对 **HTTPS** URL；不允许 `http`、用户信息、路径、查询或 fragment；交给 SDK 前规范化为 host[:port] 并强制 `Protocol=https` |
+| `Motte:Sms:Aliyun:AccessKeyId` / `:AccessKeySecret` | — | 必填；只从受保护配置注入，不进源码/样例/日志；可替换 `IMotteAliyunSmsClientFactory` 改用云角色凭证 |
+| `Motte:Sms:Aliyun:SignName` | — | 必填；阿里云已审批签名，≤128 字符 |
+| `Motte:Sms:Aliyun:ReadTimeoutMilliseconds` | `10000` | 单次尝试读超时，**100..120000** 毫秒 |
+| `Motte:Sms:Aliyun:ConnectTimeoutMilliseconds` | `5000` | 单次尝试连接超时，**100..120000** 毫秒 |
+| `Motte:Sms:Aliyun:MaxAttempts` | `3` | 单次发送/回执查询最多尝试次数，**1..5**；`1` 关闭重试 |
+| `Motte:Sms:Aliyun:RetryBackoffMilliseconds` | `200` | 第二次尝试前的基础退避，之后指数翻倍并封顶 10 秒，**0..10000**；`0` 立即重试 |
+| `Motte:Sms:Aliyun:ProbePhoneNumber` | `null` | 可选单号码；未设置时探针 `sms-aliyun` 不发请求直接报就绪，设置后用 UTC 昨日日期做只读 `QuerySendDetails` 查询；失败码 `Health.AliyunSmsUnavailable` 不回显号码/端点/凭证 |
+
+`Motte.Sms` 没有可绑定选项，也没有默认 sender（`MotteSmsModule` 只声明契约）。短信开关不在配置里：引用并加载 `MotteSmsAliyunModule` 即启用 `aliyun` provider；不引用时解析 `IMotteSmsSender` 失败。模块还登记 `IMotteAliyunSmsClientFactory`（默认客户端缓存且关闭 SDK 用量数据采集）与探针 `sms-aliyun`；错误码/回执/重试语义见 [sms.md](./sms.md)。
 
 provider 名：`local`（内置，本地文件方式）、`minio`、`aliyun`；在 `Motte:BlobStoring:Containers:<n>:Provider` 点名。MinIO/OSS 模块还登记就绪探针 `blob-minio` / `blob-aliyun`（失败码 `Health.MinioUnavailable` / `Health.AliyunOssUnavailable`，响应不含 endpoint/凭证）；`blob-minio` 只检查默认 `Endpoint`，`PublicEndpoint`/`IntranetEndpoint` 是客户端侧地址，不参与服务端探活。
 

@@ -27,10 +27,11 @@ dotnet add package Motte.Caching.QuickRedis # 缓存 provider：由宿主选择
 dotnet add package Motte.DistributedLocking.QuickRedis # 分布式锁 provider：由宿主选择
 dotnet add package Motte.BlobStoring.Minio       # 对象存储 MinIO provider：按需选择
 dotnet add package Motte.BlobStoring.Aliyun      # 对象存储阿里云 OSS provider：按需选择
+dotnet add package Motte.Sms.Aliyun             # 阿里云短信 provider：按需选择
 dotnet add package QuickSql.Providers.PostgreSql  # 数据库驱动由应用侧自装
 ```
 
-包名与命名空间同名，都是一个词：装 `Motte.Authentication.Jwt`，写 `using Motte.Authentication.Jwt;`。例外是 `Motte.Core`——它的类型在 `Motte.Modularity` / `Motte.Options` / `Motte.Results` / `Motte.Conventions` / `Motte.Id` 下；DDD 分层包按层命名空间组织：`Motte.Ddd.Domain[.Shared]` 在 `Motte.Domain.*`，`Motte.Ddd.Application[.Contracts]` 在 `Motte.Application.*`（§4.1 把内核按能力命名空间定为约定）。1.0.0 曾上架二十七颗 `Motte.*`；1.2.0 移除 `Motte.Identity`，1.3.0 新增 `Motte.Ddd.Domain`，1.4.0 新增 `Motte.Ddd.Domain.Shared`、`Motte.Ddd.Application.Contracts`、`Motte.Ddd.Application`，1.5.0 新增 `Motte.AspNetCore.HttpApi.Abstractions`，1.5.3 新增 `Motte.Idempotency.QuickRedis`，1.5.4 新增 `Motte.Localization` 与 `Motte.Localization.Abstractions`，1.7.0 新增 `Motte.DistributedLocking` 与 `Motte.DistributedLocking.QuickRedis`，1.8.0 新增 `Motte.BlobStoring.Minio` 与 `Motte.BlobStoring.Aliyun`（当前四十三颗），发包口径与实测教训见 [`docs/architecture.md` §4.2](docs/architecture.md)。
+包名与命名空间同名，都是一个词：装 `Motte.Authentication.Jwt`，写 `using Motte.Authentication.Jwt;`。例外是 `Motte.Core`——它的类型在 `Motte.Modularity` / `Motte.Options` / `Motte.Results` / `Motte.Conventions` / `Motte.Id` 下；DDD 分层包按层命名空间组织：`Motte.Ddd.Domain[.Shared]` 在 `Motte.Domain.*`，`Motte.Ddd.Application[.Contracts]` 在 `Motte.Application.*`（§4.1 把内核按能力命名空间定为约定）。1.0.0 曾上架二十七颗 `Motte.*`；1.2.0 移除 `Motte.Identity`，1.3.0 新增 `Motte.Ddd.Domain`，1.4.0 新增 `Motte.Ddd.Domain.Shared`、`Motte.Ddd.Application.Contracts`、`Motte.Ddd.Application`，1.5.0 新增 `Motte.AspNetCore.HttpApi.Abstractions`，1.5.3 新增 `Motte.Idempotency.QuickRedis`，1.5.4 新增 `Motte.Localization` 与 `Motte.Localization.Abstractions`，1.7.0 新增 `Motte.DistributedLocking` 与 `Motte.DistributedLocking.QuickRedis`，1.8.0 新增 `Motte.BlobStoring.Minio` 与 `Motte.BlobStoring.Aliyun`，1.9.0 新增 `Motte.Sms` 与 `Motte.Sms.Aliyun`（当前四十五颗），发包口径与实测教训见 [`docs/architecture.md` §4.2](docs/architecture.md)。
 名字改过一次是不得已——nuget.org 把 `Atrium.*` 整批 ID 预留了（页面 404、搜索无同名包，推送仍得 409
 “The package ID is reserved”），而”查得到空位”在画廊上并不等于”允许你用”，只能推一颗才知道。更早的 `Spark.*`
 同样因为被占用而放弃。所以现在的口径是：一个词，包名 = 命名空间 = 仓库名。
@@ -103,6 +104,7 @@ app.Run();
 | `Motte.Generators` | 编译期动态 API endpoint、每模块数据库上下文与对象映射注册生成。**不单独安装**：它作为 analyzer 随 `Motte.AspNetCore.HttpApi.Abstractions`（`Motte.AspNetCore` 通过依赖它传递获得）与 `Motte.ObjectMapping.Mapperly` 进来；拆层时 `*.Application.Contracts` 只引 `HttpApi.Abstractions` 声明契约，端点映射在 `*.HttpApi` 程序集生成 |
 | `Motte.DynamicProxy` | `[MotteProxy]` 编译期接口代理、`IMotteProxyInterceptor` 与 `MotteProxyInvocation`；拦截器由宿主显式注册与排序；独立代理生成器 `Motte.DynamicProxy.Generators` 随本包分发 |
 | `Motte.BlobStoring[.QuickSql|.Minio|.Aliyun]` | 对象存储：服务端生成 key、按元数据行裁决授权、provider 能力声明；本地 provider 离线可用，MinIO 与阿里云 OSS provider 已落地（含可选 STS 临时凭证），活靶用例默认跳过（[object-storage.md](docs/object-storage.md)） |
+| `Motte.Sms[.Aliyun]` | 短信：provider-neutral 契约（单号码、模板码/参数、用途、幂等/关联 ID、发送与回执查询、稳定错误码与共享校验）与阿里云 Dysmsapi provider（`SendSms`/`QuerySendDetails`、错误映射、有界退避重试、可选探活号码与 `IMotteAliyunSmsClientFactory` 覆盖）；契约模块不注册默认 sender，无真实阿里云账号活靶（[sms.md](docs/sms.md)） |
 | `Motte.Validation` / `Motte.ObjectMapping[.Mapperly]` | DataAnnotations 与自定义校验器；显式映射/就地更新契约（`IMotteObjectMapper`/`IMotteObjectUpdater`）与源生成映射 |
 | `Motte.Localization[.Abstractions]` | 命名资源（模块内嵌 JSON）、文化解析与回退、当前执行流文化、请求文化中间件贡献者与本地化错误消息 |
 
@@ -119,6 +121,7 @@ app.Run();
 - 可观测性只到框架侧：`Motte` 这颗 `Meter`/`ActivitySource` 有七个仪器（§12.3 的表），指标标签一律低基数——租户、用户、路由、相关性 id 进日志与 Activity，不进指标。队列深度、job 延迟、慢查询这些要等 Phase 5 的对应模块；`Motte.AspNetCore.Serilog` 从没建过，日志后端由宿主的 `Microsoft.Extensions.Logging` 决定。
 - 健康端点：`/health/live` 只看进程，`/health/ready` 跑注册进来的 `IMotteDependencyProbe`；响应只说状态与失败的探针名，原因写在日志，两个端点都不进审计。
 - 对象存储这一族提供契约 + 本地 provider（`Motte.BlobStoring` 内置 `local`）+ 元数据落库 + MinIO / 阿里云 OSS provider：默认授权只放行创建者本人（要放宽由业务贡献 `IMotteBlobGrantEvaluator`），跨租户与非创建者一律 `Blob.NotFound` 而不是"存在但禁止"。MinIO 与 OSS provider 的签名与存储路径已有离线用例（模拟 SDK/HTTP 线协议与假 `IOss`），但**没有在真实 MinIO / OSS 桶上跑过活靶**；`SignedReadUrls` 能力位按实现声明，私有桶默认、真实预签名 URL、分段上传与 STS AssumeRole 仍待活靶确认（见 [docs/object-storage.md](docs/object-storage.md)）。
+- 短信只到「契约 + 阿里云 provider」：`Motte.Sms` 不注册默认/空 sender，`Motte.Sms.Aliyun` 提供发送、回执查询、稳定错误映射、有界重试与可选探活。幂等键只透传到阿里云 `OutId`，**阿里云不按它去重**，重复发送风险由调用方/Outbox 承担；Outbox 调度、发送状态持久化、应用层同意/退订/有效期/频控与回执回调 endpoint 未纳入本包；**没有真实阿里云短信账号活靶**，模板/签名审批、配额与送达需在目标账号验证（见 [docs/sms.md](docs/sms.md)）。
 - **请求大小上限交给服务器**，不做中间件：413 在管线之前由传输层抛出，再包一层只会和 Kestrel 的配置互相抵消；端点级例外用 `[RequestSizeLimit]`/`[DisableRequestSizeLimit]`。
 - 模块只替换自己登记过的占位实现（`TryAddFrameworkDefault`/`ReplaceFrameworkDefault`）：宿主显式注册的 `ICurrentUser`、`IPermissionGrantStore`、`ITenantMemberValidator` 不会被框架盖掉（§3.4）。
 - 生成的端点默认进工作单元；隔离级别默认 `Unspecified`，因为命名级别是要求而不是提示——存储不支持时直接拒绝开事务（§9.3）。

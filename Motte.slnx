@@ -6,6 +6,7 @@
     <File Path="docs/messaging.md" />
     <File Path="docs/module-guide.md" />
     <File Path="docs/object-storage.md" />
+    <File Path="docs/sms.md" />
     <File Path="docs/testing.md" />
     <File Path="docs/todo.md" />
     <File Path="README.md" />
@@ -19,6 +20,8 @@
     <Project Path="src/Motte.BlobStoring.Aliyun/Motte.BlobStoring.Aliyun.csproj" />
     <Project Path="src/Motte.BlobStoring.Minio/Motte.BlobStoring.Minio.csproj" />
     <Project Path="src/Motte.BlobStoring.QuickSql/Motte.BlobStoring.QuickSql.csproj" />
+    <Project Path="src/Motte.Sms/Motte.Sms.csproj" />
+    <Project Path="src/Motte.Sms.Aliyun/Motte.Sms.Aliyun.csproj" />
     <Project Path="src/Motte.Data/Motte.Data.csproj" />
     <Project Path="src/Motte.Ddd.Domain/Motte.Ddd.Domain.csproj" />
     <Project Path="src/Motte.Ddd.Domain.Shared/Motte.Ddd.Domain.Shared.csproj" />

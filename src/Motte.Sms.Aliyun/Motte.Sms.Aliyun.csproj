@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>Motte.Sms.Aliyun</PackageId>
+    <Description>Aliyun SMS provider for Motte.Sms.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Motte.Sms\Motte.Sms.csproj" />
+    <PackageReference Include="AlibabaCloud.SDK.Dysmsapi20170525" />
+  </ItemGroup>
+</Project>

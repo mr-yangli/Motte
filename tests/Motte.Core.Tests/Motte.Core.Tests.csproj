@@ -59,6 +59,8 @@
     <ProjectReference Include="..\..\src\Motte.BlobStoring.Aliyun\Motte.BlobStoring.Aliyun.csproj" />
     <ProjectReference Include="..\..\src\Motte.BlobStoring.Minio\Motte.BlobStoring.Minio.csproj" />
     <ProjectReference Include="..\..\src\Motte.BlobStoring.QuickSql\Motte.BlobStoring.QuickSql.csproj" />
+    <ProjectReference Include="..\..\src\Motte.Sms\Motte.Sms.csproj" />
+    <ProjectReference Include="..\..\src\Motte.Sms.Aliyun\Motte.Sms.Aliyun.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- One embedded SQL history, so the migration runner is tested against the real packaging path. -->

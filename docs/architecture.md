@@ -1,6 +1,6 @@
 # Motte 模块化单体框架架构设计
 
-> 状态：架构持续演进；当前已实现 `Motte.Core` 模块骨架、Options 启动校验、基础错误/结果契约、`Motte.AspNetCore` 统一 HTTP envelope/全局异常处理、编译期动态 API endpoint 生成及其验证管线、可选 endpoint JSON 载荷加解密、模块化 OpenAPI/Scalar 集成、当前用户抽象与 correlation id、多租户解析与隔离、多语言资源/文化解析与请求文化集成、缓存抽象（provider 由宿主接入，框架不内置实现）、权限策略/资源授权与显式执行主体、`Motte.Authentication.Jwt` 的身份中立签发/Bearer 校验与 `Motte.Authorization` 的权限授予管理契约（身份模型、口令散列、refresh token 与登录端点由应用层实现）、`Motte.DynamicProxy` 的编译期接口代理与拦截器管线、QuickSql 上的显式工作单元/事务边界、与 UoW 同事务提交的 QuickSql 幂等存储、受控跨租户数据 scope、QuickRedis 共享缓存 provider（跨实例权限失效）、四类记录的审计系统与 `UseMotteAuditLogging()` 中间件、§3.4 的约定注册扫描、以及带覆盖链与敏感掩码的 `Motte.Settings`。其余能力仍待实现。
+> 状态：架构持续演进；当前已实现 `Motte.Core` 模块骨架、Options 启动校验、基础错误/结果契约、`Motte.AspNetCore` 统一 HTTP envelope/全局异常处理、编译期动态 API endpoint 生成及其验证管线、可选 endpoint JSON 载荷加解密、模块化 OpenAPI/Scalar 集成、当前用户抽象与 correlation id、多租户解析与隔离、多语言资源/文化解析与请求文化集成、缓存抽象（provider 由宿主接入，框架不内置实现）、权限策略/资源授权与显式执行主体、`Motte.Authentication.Jwt` 的身份中立签发/Bearer 校验与 `Motte.Authorization` 的权限授予管理契约（身份模型、口令散列、refresh token 与登录端点由应用层实现）、`Motte.DynamicProxy` 的编译期接口代理与拦截器管线、QuickSql 上的显式工作单元/事务边界、与 UoW 同事务提交的 QuickSql 幂等存储、受控跨租户数据 scope、QuickRedis 共享缓存 provider（跨实例权限失效）、四类记录的审计系统与 `UseMotteAuditLogging()` 中间件、§3.4 的约定注册扫描、以及带覆盖链与敏感掩码的 `Motte.Settings`、`Motte.Sms` 短信契约与 `Motte.Sms.Aliyun` provider。其余能力仍待实现。
 > 项目名称：Motte；框架模块、程序集和 NuGet 包统一使用 `Motte.*` 前缀。
 > 目标运行时：.NET 11，框架运行时项目以 `net11.0` 为基线。
 
@@ -59,7 +59,7 @@
 | 用户与令牌 | ASP.NET Core JWT Bearer 等底层组件 | 身份中立的令牌签发与校验；身份模型与 refresh token 由应用层承接 |
 | 消息队列 | 尚无仓库内 RabbitMQ 框架模块 | 本地传输、RabbitMQ 适配、重试/DLQ、Outbox/Inbox |
 | 对象存储 | 尚无仓库内存储模块 | MinIO、阿里云 OSS、本地 provider 与私有访问策略 |
-| 短信 | 尚无仓库内短信模块 | provider 抽象、模板/签名配置、发送状态与回执处理 |
+| 短信 | 阿里云 Dysmsapi SDK（1.9.0 已接入 `Motte.Sms.Aliyun`） | provider 抽象、发送/回执/有界重试/探针已落地；应用层 Outbox 调度、发送状态持久化、同意/退订/有效期/频控与供应商审批策略仍需应用或后续模块承接（见 §11.4） |
 | API 文档 UI | `Microsoft.AspNetCore.OpenApi` + Scalar provider | 业务 API tags/summary、认证 scheme transformers 按模块贡献 |
 
 RabbitMQ、身份模块、对象存储 provider、框架本身都应作为**新建的集成模块**设计；不得在文档中表述为现有 QuickNet 库已具备。
@@ -195,7 +195,7 @@ framework/
     Motte.Settings
     Motte.BlobStoring              # 已落地；本地 provider 在这颗里（原计划的 Motte.BlobStoring.FileSystem 不单独成包，见 §11.3 注）
     Motte.BlobStoring.QuickSql     # 已落地（元数据表）
-    Motte.Sms
+    Motte.Sms                      # 已落地（1.9.0）：provider-neutral 短信契约；模块不注册默认 sender
     Motte.AspNetCore
     Motte.AspNetCore.HttpApi.Abstractions
     Motte.AspNetCore.HttpApi
@@ -209,7 +209,7 @@ framework/
     Motte.BlobStoring.Minio        # 已落地（1.8.0）：MinIO SDK provider；真实桶活靶默认 skip，见 docs/object-storage.md
     Motte.BlobStoring.Aliyun       # 已落地（1.8.0）：OSS 原生 SDK + 可选 STS；真实桶活靶默认 skip
     Motte.BlobStoring.FileSystem   # 不单独成包：本地 provider 已并入 Motte.BlobStoring
-    Motte.Sms.Aliyun
+    Motte.Sms.Aliyun               # 已落地（1.9.0）：Dysmsapi 5.1.0 发送/回执/有界重试/探针；无真实账号活靶，见 docs/sms.md
     Motte.Sample                # 离线 quick-start，不是要发布的框架包
   tests/
 ```
@@ -275,7 +275,7 @@ framework/
 | `Motte.AuditLogging` / `Motte.Settings` | 操作/实体审计；系统/租户/用户运行期设置 | Core、Security、MultiTenancy、QuickSql；设置缓存依赖 Caching |
 | `Motte.BlobStoring` / `.QuickSql` | 私有对象存取/授权契约；对象元数据与租户归属持久化；内置 `local` 本地文件 provider | Core、Security、MultiTenancy.Abstractions；QuickSql adapter 依赖 QuickSql |
 | `Motte.BlobStoring.Minio` / `.Aliyun` | MinIO 与阿里云 OSS provider（分别按需引用；含就绪探针） | BlobStoring、Minio 7.0.0 / Aliyun.OSS.SDK.NetCore 2.14.1、aliyun-net-sdk-core 1.6.2 |
-| `Motte.Sms` / `Motte.Sms.Aliyun` | provider-neutral 短信契约；阿里云发送/回执适配 | Core；Aliyun provider 依赖短信 SDK |
+| `Motte.Sms` / `Motte.Sms.Aliyun` | provider-neutral 短信契约（发送/回执/校验/错误码）；阿里云发送/回执适配、有界重试与探针（[sms.md](./sms.md)） | Core；Aliyun provider 依赖 `AlibabaCloud.SDK.Dysmsapi20170525 5.1.0` |
 | `Motte.AspNetCore.Serilog` | 可选 Serilog request logging 接入，sink 由 Host 配置 | AspNetCore、Serilog.AspNetCore |
 | `Motte.AspNetCore.Crypto` / `.SignalR` | 可选 API 加解密（RSA 协商 + AES-GCM 请求/响应 + 登录密码字段 RSA）；可选实时 Hub | AspNetCore、Caching；SignalR 另依赖 MultiTenancy |
 | `Motte.BlobStoring.FileSystem` | 不单独成包：本地文件存储在 `Motte.BlobStoring` 的 `local` provider 内 | BlobStoring（内置） |
@@ -989,6 +989,7 @@ URL 的查询串在写库前逐值过脱敏器（`?refreshToken=…` 变 `?refre
 - 通过 Outbox 在业务事务提交后调度发送，失败按有界退避重试；provider 超时可能造成“已发送但响应丢失”，因此尽可能传递幂等键，并将可能重复发送作为明确语义处理。
 - 保存发送状态/供应商消息 ID 和异步回执；回调需验证来源签名、抗重放并按 tenant/业务关联安全归档。供应商侧限流、余额不足、模板审核失败等错误映射为可观测的 provider 状态。
 - 阿里云是当前选定的 provider；SDK 版本、凭证来源、区域配置、模板/签名管理和回执 endpoint 在实现阶段定稿。其他供应商仍可新增独立 provider，不改变 `Motte.Sms` 契约。
+- **落地口径（2026-12-25，1.9.0）**：`Motte.Sms` 定义 `IMotteSmsSender`（`SendAsync`/`QueryAsync`）、`MotteSmsMessage`（单号码、模板码、模板参数、用途、幂等/关联 ID）、结果/回执/状态/错误码与共享校验；`MotteSmsModule` 不注册默认 sender，未配 provider 时解析直接失败。`Motte.Sms.Aliyun` 使用 `AlibabaCloud.SDK.Dysmsapi20170525 5.1.0`，选项节 `Motte:Sms:Aliyun`（HTTPS Endpoint、AK/SK、必填签名、超时、`MaxAttempts` 1..5、退避、可选 `ProbePhoneNumber`），provider 名 `aliyun`，探针 `sms-aliyun`（未配探活号码时不发请求，配置后只读 `QuerySendDetails`）。发送把幂等键（无则关联 ID）放 `OutId`，只做透传不做服务端去重；传输失败/5xx/限流做有界指数退避，业务拒绝立即映射为稳定错误码且不回显号码、模板参数、凭证或供应商原文；回执查询映射 `SendStatus` 1/2/3/其他，无记录回 `Sms.ReceiptNotFound`。**核验边界**：离线用例用真 SDK 对本地环回端点覆盖请求字段、错误分类、重试、回执与探针；真实阿里云账号的模板/签名审批、配额与送达未跑活靶；Outbox 调度、发送状态持久化、应用层同意/退订/频控/验证码有效期与回调 endpoint 仍由应用层或后续模块承接（见 [sms.md](./sms.md)）。
 
 ### 11.5 SignalR 实时通信
 
@@ -1173,7 +1174,7 @@ public interface IBlobAppService : IApplicationService
 
 ### Phase 5 — 消息、后台作业、实时通信、通知与存储 provider
 
-- 实现 bounded local queue、RabbitMQ、Outbox/Inbox、QuickJob Host/执行 scope、QuickSql `IJobStore` adapter、SignalR、短信 provider、MinIO、阿里云 OSS 和 local storage（分布式锁已按 §11.8 先行落地：`Motte.DistributedLocking` + `Motte.DistributedLocking.QuickRedis`；对象存储契约、本地 provider、元数据与 MinIO / 阿里云 OSS provider 已按 1.8.0 落地：`Motte.BlobStoring[.QuickSql|.Minio|.Aliyun]`）。
+- 实现 bounded local queue、RabbitMQ、Outbox/Inbox、QuickJob Host/执行 scope、QuickSql `IJobStore` adapter、SignalR、短信 provider、MinIO、阿里云 OSS 和 local storage（分布式锁已按 §11.8 先行落地：`Motte.DistributedLocking` + `Motte.DistributedLocking.QuickRedis`；对象存储契约、本地 provider、元数据与 MinIO / 阿里云 OSS provider 已按 1.8.0 落地：`Motte.BlobStoring[.QuickSql|.Minio|.Aliyun]`；短信契约与阿里云 provider 已按 1.9.0 落地：`Motte.Sms` + `Motte.Sms.Aliyun`，无真实账号活靶）。
 - 做 broker/数据库重启恢复、publisher confirm 后重放、重复消费幂等、DLQ replay、job lease 过期及 provider 故障测试、SignalR 认证/租户 group 隔离、短信回执/重试、大文件流式与私有访问测试。
 
 ### Phase 6 — 性能、兼容性与发布
@@ -1201,7 +1202,7 @@ public interface IBlobAppService : IApplicationService
 - RabbitMQ 客户端库、重试拓扑、DLQ 运维/replay 权限和消息 schema 演进规则。
 - 用户登录方式、密码策略、MFA/外部 OIDC 是否纳入 v1。
 - MinIO 与阿里云 OSS provider 的兼容性测试矩阵与活靶验收（SDK 版本与 STS 策略已在 1.8.0 落地：`Minio 7.0.0`、`Aliyun.OSS.SDK.NetCore 2.14.1`、`aliyun-net-sdk-core 1.6.2`）；对象加密/KMS/病毒扫描和多区域策略仍待定。
-- 阿里云短信 SDK 版本、模板/签名审批流程、国家/地区策略与发送配额。
+- 阿里云短信 SDK 版本已按 §11.4 定为 `AlibabaCloud.SDK.Dysmsapi20170525 5.1.0`（1.9.0）；模板/签名审批流程、国家/地区策略与发送配额仍由账号侧配置与实测确定。
 - 对象映射生成器支持的映射语法范围、是否提供可选第三方验证器适配器。
 - 默认响应 envelope 的错误码目录、分页/批量 API 约定，以及首个公开 API 采用的版本来源和弃用策略。
 - 性能目标的数字门槛与压测硬件。Native AOT **已定**：v1 不承诺，仅预留（§12.2）。
