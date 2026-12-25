@@ -27,8 +27,7 @@ public abstract class ApplicationService :
         LazyServiceProvider.GetRequiredService<ICurrentTenant>();
 
     /// <summary>Gets the ambient current user.</summary>
-    protected ICurrentUser CurrentUser =>
-        LazyServiceProvider.GetRequiredService<ICurrentUser>();
+    protected ICurrentUser CurrentUser => LazyServiceProvider.GetRequiredService<ICurrentUser>();
 
     /// <summary>Gets the unit of work manager.</summary>
     protected IMotteUnitOfWorkManager UnitOfWorkManager =>
